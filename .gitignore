@@ -1,5 +1,6 @@
 # Environment Variables
 .env
+backend/.env
 
 # Python Cache
 __pycache__/
@@ -11,6 +12,12 @@ venv/
 env/
 .venv/
 
+# Node / Frontend Build Artifacts
+node_modules/
+frontend/node_modules/
+dist/
+frontend/dist/
+
 # LaTeX Build Artifacts
 *.aux
 *.log
@@ -20,8 +27,11 @@ env/
 *.fdb_latexmk
 *.synctex.gz
 
-# Application Outputs (Generated Resumes)
+# Application Outputs & Local Data
 backend/outputs/
+backend/data/
+*.db
+*.sqlite3
 
 # IDE & OS Specific
 .vscode/

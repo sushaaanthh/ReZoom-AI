@@ -1,0 +1,140 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[left=1cm,right=1cm,top=1cm,bottom=1cm]{geometry}
+\usepackage{paracol}
+\usepackage{titlesec}
+\usepackage{xcolor}
+
+\definecolor{sidebarbg}{HTML}{0A0A0A}
+\definecolor{accent}{HTML}{FF5A1F}
+\definecolor{textwhite}{HTML}{FFFFFF}
+\definecolor{textblack}{HTML}{0A0A0A}
+
+\titleformat{\section}{\large\bfseries\color{textblack}\uppercase}{}{0em}{}[\vspace{-4pt}\color{accent}\hrule height 1pt\vspace{5pt}]
+\titlespacing{\section}{0pt}{10pt}{5pt}
+\setlength{\parindent}{0pt}
+
+\newcommand{\leftsection}[1]{
+    \vspace{16pt}
+    \noindent\textbf{\normalsize\color{accent}\uppercase{#1}}
+    \vspace{5pt}\par
+}
+
+\begin{document}
+\pagestyle{empty}
+
+\columnratio{0.34}
+\setlength{\columnsep}{1.8em}
+\backgroundcolor{c[0]}[HTML]{0A0A0A}
+
+\begin{paracol}{2}
+\begin{leftcolumn}
+\raggedright
+\color{textwhite}
+\vspace*{6pt}
+
+\colorbox{accent}{
+    \parbox{\dimexpr\linewidth-2\fboxsep\relax}{
+        \vspace{8pt}
+        \color{textwhite}
+        \LARGE\textbf{\VAR{name}}\par
+        \BLOCK{if headline}\vspace{3pt}\small\VAR{headline}\par\BLOCK{endif}
+        \vspace{6pt}
+    }
+}\par\vspace{8pt}
+
+\BLOCK{if summary}
+\leftsection{Profile}
+\small\VAR{summary}\par
+\BLOCK{endif}
+
+\leftsection{Contact}
+\small
+\BLOCK{if email}\textbf{Email:} \VAR{email}\par\vspace{3pt}\BLOCK{endif}
+\BLOCK{if phone}\textbf{Phone:} \VAR{phone}\par\vspace{3pt}\BLOCK{endif}
+\BLOCK{if location}\textbf{Location:} \VAR{location}\par\vspace{3pt}\BLOCK{endif}
+\BLOCK{if linkedin}\textbf{LinkedIn:} \VAR{linkedin}\par\vspace{3pt}\BLOCK{endif}
+\BLOCK{if website}\textbf{Web:} \VAR{website}\par\BLOCK{endif}
+
+\BLOCK{if tech_skills}
+\leftsection{Skills}
+\BLOCK{for cat in tech_skills}
+\BLOCK{if cat.skills}\textbf{\VAR{cat.type}}\par\VAR{cat.skills}\par\vspace{6pt}\BLOCK{endif}
+\BLOCK{endfor}
+\BLOCK{endif}
+
+\BLOCK{if soft_skills}
+\leftsection{Strengths}
+\BLOCK{for skill in soft_skills}\VAR{skill}\BLOCK{if not loop.last}, \BLOCK{endif}\BLOCK{endfor}\par
+\BLOCK{endif}
+
+\BLOCK{if languages}
+\leftsection{Languages}
+\BLOCK{for lang in languages}\BLOCK{if lang.name}\VAR{lang.name}\BLOCK{if lang.proficiency} (\VAR{lang.proficiency})\BLOCK{endif}\par\BLOCK{endif}\BLOCK{endfor}
+\BLOCK{endif}
+
+\end{leftcolumn}
+
+\begin{rightcolumn}
+\raggedright
+\color{textblack}
+\vspace*{6pt}
+
+\BLOCK{if experience}
+\section*{Work Experience}
+\BLOCK{for exp in experience}
+\BLOCK{if exp.company or exp.role or exp.description}
+\textbf{\BLOCK{if exp.role}\VAR{exp.role} — \BLOCK{endif}\VAR{exp.company}} \hfill \VAR{exp.start}\BLOCK{if exp.end} - \VAR{exp.end}\BLOCK{endif}\par
+\VAR{exp.description}\par\vspace{8pt}
+\BLOCK{endif}
+\BLOCK{endfor}
+\BLOCK{endif}
+
+\BLOCK{if education}
+\section*{Education}
+\BLOCK{for edu in education}
+\BLOCK{if edu.university or edu.degree}
+\textbf{\VAR{edu.degree}}\par
+\textit{\VAR{edu.university}} \hfill \VAR{edu.start}\BLOCK{if edu.end} - \VAR{edu.end}\BLOCK{endif}\par
+\BLOCK{if edu.city or edu.grades}\small\VAR{edu.city}\BLOCK{if edu.country}, \VAR{edu.country}\BLOCK{endif}\BLOCK{if edu.grades} | Grades: \VAR{edu.grades}\BLOCK{endif}\normalsize\par\BLOCK{endif}\vspace{6pt}
+\BLOCK{endif}
+\BLOCK{endfor}
+\BLOCK{endif}
+
+\BLOCK{if projects}
+\section*{Projects}
+\BLOCK{for proj in projects}
+\BLOCK{if proj.name}
+\textbf{\VAR{proj.name}}\BLOCK{if proj.tech} \small(\VAR{proj.tech})\normalsize\BLOCK{endif}\par
+\VAR{proj.description}\par\vspace{7pt}
+\BLOCK{endif}
+\BLOCK{endfor}
+\BLOCK{endif}
+
+\BLOCK{if certifications}
+\section*{Certifications}
+\BLOCK{for cert in certifications}
+\BLOCK{if cert.name}\textbf{\VAR{cert.name}}\BLOCK{if cert.issuer} — \VAR{cert.issuer}\BLOCK{endif}\BLOCK{if cert.date} (\VAR{cert.date})\BLOCK{endif}\par\vspace{3pt}\BLOCK{endif}
+\BLOCK{endfor}
+\BLOCK{endif}
+
+\BLOCK{if achievements}
+\section*{Achievements}
+\BLOCK{for ach in achievements}
+\BLOCK{if ach.title}\textbf{\VAR{ach.title}}\BLOCK{if ach.description}: \VAR{ach.description}\BLOCK{endif}\par\vspace{3pt}\BLOCK{endif}
+\BLOCK{endfor}
+\BLOCK{endif}
+
+\BLOCK{for custom in custom_sections}
+\BLOCK{if custom.title and custom["items"]}
+\section*{\VAR{custom.title}}
+\BLOCK{for item in custom["items"]}
+\textbf{\VAR{item.title}}\BLOCK{if item.date} \hfill \VAR{item.date}\BLOCK{endif}\par
+\BLOCK{if item.description}\VAR{item.description}\par\BLOCK{endif}\vspace{4pt}
+\BLOCK{endfor}
+\BLOCK{endif}
+\BLOCK{endfor}
+
+\end{rightcolumn}
+\end{paracol}
+\end{document}

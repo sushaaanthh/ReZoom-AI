@@ -1,0 +1,95 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[left=0.8in,right=0.8in,top=0.75in,bottom=0.75in]{geometry}
+\usepackage{titlesec}
+\usepackage{xcolor}
+
+\definecolor{ink}{HTML}{0A0A0A}
+\definecolor{accent}{HTML}{FF5A1F}
+\definecolor{muted}{HTML}{4A4A4A}
+
+\titleformat{\section}{\large\bfseries\color{ink}\uppercase}{}{0em}{}[\vspace{-3pt}\color{ink}\hrule height 1.2pt\vspace{5pt}]
+\titlespacing{\section}{0pt}{12pt}{6pt}
+\setlength{\parindent}{0pt}
+
+\begin{document}
+\pagestyle{empty}
+\color{ink}
+
+\noindent\rule{\linewidth}{2.5pt}\par\vspace{8pt}
+{\Huge\textbf{\VAR{name}}}\par\vspace{3pt}
+\BLOCK{if headline}\large\textbf{\color{accent}\VAR{headline}}\color{ink}\normalsize\par\vspace{4pt}\BLOCK{endif}
+\small\color{muted}\VAR{email}\BLOCK{if phone} \textbullet{} \VAR{phone}\BLOCK{endif}\BLOCK{if location} \textbullet{} \VAR{location}\BLOCK{endif}\BLOCK{if linkedin} \textbullet{} \VAR{linkedin}\BLOCK{endif}\BLOCK{if website} \textbullet{} \VAR{website}\BLOCK{endif}\color{ink}\par\vspace{6pt}
+\noindent\rule{\linewidth}{0.5pt}\par
+
+\BLOCK{if summary}
+\section*{Executive Profile}
+\VAR{summary}\par
+\BLOCK{endif}
+
+\BLOCK{if experience}
+\section*{Leadership \& Experience}
+\BLOCK{for exp in experience}
+\BLOCK{if exp.company or exp.role or exp.description}
+\textbf{\BLOCK{if exp.role}\VAR{exp.role} | \BLOCK{endif}\VAR{exp.company}} \hfill \textbf{\VAR{exp.start}\BLOCK{if exp.end} -- \VAR{exp.end}\BLOCK{endif}}\par
+\VAR{exp.description}\par\vspace{8pt}
+\BLOCK{endif}
+\BLOCK{endfor}
+\BLOCK{endif}
+
+\BLOCK{if achievements}
+\section*{Key Achievements}
+\BLOCK{for ach in achievements}
+\BLOCK{if ach.title}\textbf{\VAR{ach.title}}\BLOCK{if ach.date} \hfill \VAR{ach.date}\BLOCK{endif}\par
+\BLOCK{if ach.description}\VAR{ach.description}\par\BLOCK{endif}\vspace{4pt}\BLOCK{endif}
+\BLOCK{endfor}
+\BLOCK{endif}
+
+\BLOCK{if education}
+\section*{Education}
+\BLOCK{for edu in education}
+\BLOCK{if edu.university or edu.degree}
+\textbf{\VAR{edu.degree}} — \VAR{edu.university} \hfill \VAR{edu.start}\BLOCK{if edu.end} -- \VAR{edu.end}\BLOCK{endif}\par
+\BLOCK{if edu.city or edu.grades}\small\VAR{edu.city}\BLOCK{if edu.country}, \VAR{edu.country}\BLOCK{endif}\BLOCK{if edu.grades} | Grades: \VAR{edu.grades}\BLOCK{endif}\normalsize\par\BLOCK{endif}\vspace{5pt}
+\BLOCK{endif}
+\BLOCK{endfor}
+\BLOCK{endif}
+
+\BLOCK{if tech_skills or soft_skills}
+\section*{Core Competencies}
+\BLOCK{for cat in tech_skills}
+\BLOCK{if cat.skills}\textbf{\VAR{cat.type}:} \VAR{cat.skills}\par\vspace{3pt}\BLOCK{endif}
+\BLOCK{endfor}
+\BLOCK{if soft_skills}\textbf{Executive Strengths:} \BLOCK{for skill in soft_skills}\VAR{skill}\BLOCK{if not loop.last}, \BLOCK{endif}\BLOCK{endfor}\par\BLOCK{endif}
+\BLOCK{endif}
+
+\BLOCK{if projects}
+\section*{Strategic Initiatives}
+\BLOCK{for proj in projects}
+\BLOCK{if proj.name}\textbf{\VAR{proj.name}}\par\VAR{proj.description}\par\vspace{5pt}\BLOCK{endif}
+\BLOCK{endfor}
+\BLOCK{endif}
+
+\BLOCK{if certifications}
+\section*{Board \& Certifications}
+\BLOCK{for cert in certifications}
+\BLOCK{if cert.name}\textbf{\VAR{cert.name}}\BLOCK{if cert.issuer} — \VAR{cert.issuer}\BLOCK{endif}\BLOCK{if cert.date} (\VAR{cert.date})\BLOCK{endif}\par\BLOCK{endif}
+\BLOCK{endfor}
+\BLOCK{endif}
+
+\BLOCK{if languages}
+\section*{Languages}
+\BLOCK{for lang in languages}\BLOCK{if lang.name}\VAR{lang.name}\BLOCK{if lang.proficiency} (\VAR{lang.proficiency})\BLOCK{endif}\BLOCK{if not loop.last}, \BLOCK{endif}\BLOCK{endif}\BLOCK{endfor}\par
+\BLOCK{endif}
+
+\BLOCK{for custom in custom_sections}
+\BLOCK{if custom.title and custom["items"]}
+\section*{\VAR{custom.title}}
+\BLOCK{for item in custom["items"]}
+\textbf{\VAR{item.title}}\BLOCK{if item.date} \hfill \VAR{item.date}\BLOCK{endif}\par
+\BLOCK{if item.description}\VAR{item.description}\par\BLOCK{endif}\vspace{4pt}
+\BLOCK{endfor}
+\BLOCK{endif}
+\BLOCK{endfor}
+
+\end{document}

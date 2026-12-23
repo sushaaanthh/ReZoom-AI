@@ -3,72 +3,116 @@
 \usepackage[left=1.2cm,right=1.2cm,top=1.2cm,bottom=1.2cm]{geometry}
 \usepackage{paracol}
 \usepackage{titlesec}
-\usepackage{enumitem}
 \usepackage{xcolor}
 
-\definecolor{darkgray}{HTML}{333333}
-\titleformat{\section}{\large\bfseries\color{darkgray}\uppercase}{}{0em}{}[\titlerule]
-\titlespacing{\section}{0pt}{12pt}{6pt}
+\definecolor{ink}{HTML}{0A0A0A}
+\definecolor{accent}{HTML}{FF5A1F}
+\definecolor{muted}{HTML}{555555}
+
+\titleformat{\section}{\large\bfseries\color{ink}\uppercase}{}{0em}{}[\vspace{-4pt}\color{accent}\hrule\vspace{4pt}]
+\titlespacing{\section}{0pt}{11pt}{5pt}
+\setlength{\parindent}{0pt}
 
 \begin{document}
 \pagestyle{empty}
+\color{ink}
 
-\columnratio{0.35}
-\setlength{\columnsep}{2em} 
+\columnratio{0.33}
+\setlength{\columnsep}{1.8em}
 
 \begin{paracol}{2}
-
-% --- LEFT COLUMN ---
 \begin{leftcolumn}
-\raggedright 
+\raggedright
 
-\noindent\Huge\textbf{\VAR{name}}\par\vspace{5pt}
-\large\textit{Professional Profile}\par\vspace{15pt}
+\noindent\Huge\textbf{\VAR{name}}\par\vspace{4pt}
+\BLOCK{if headline}\large\color{accent}\VAR{headline}\par\vspace{10pt}\color{ink}\BLOCK{endif}
 
 \section*{Contact}
 \small
-\textbf{E:} \VAR{email}\par
-\textbf{P:} \VAR{phone}\par
-\textbf{L:} \VAR{linkedin}\par
+\BLOCK{if email}\textbf{E:} \VAR{email}\par\vspace{3pt}\BLOCK{endif}
+\BLOCK{if phone}\textbf{P:} \VAR{phone}\par\vspace{3pt}\BLOCK{endif}
+\BLOCK{if location}\textbf{L:} \VAR{location}\par\vspace{3pt}\BLOCK{endif}
+\BLOCK{if linkedin}\textbf{IN:} \VAR{linkedin}\par\vspace{3pt}\BLOCK{endif}
+\BLOCK{if website}\textbf{W:} \VAR{website}\par\BLOCK{endif}
 
+\BLOCK{if education}
 \section*{Education}
 \BLOCK{for edu in education}
+\BLOCK{if edu.university or edu.degree}
 \textbf{\VAR{edu.degree}}\par
 \textit{\VAR{edu.university}}\par
-\VAR{edu.start} - \VAR{edu.end}\par\vspace{8pt}
+\VAR{edu.start}\BLOCK{if edu.end} - \VAR{edu.end}\BLOCK{endif}\par\vspace{6pt}
+\BLOCK{endif}
 \BLOCK{endfor}
+\BLOCK{endif}
 
+\BLOCK{if tech_skills or soft_skills}
 \section*{Skills}
 \BLOCK{for cat in tech_skills}
-\textbf{\VAR{cat.type}:}\par
-\VAR{cat.skills}\par\vspace{8pt}
+\BLOCK{if cat.skills}\textbf{\VAR{cat.type}:}\par\VAR{cat.skills}\par\vspace{6pt}\BLOCK{endif}
 \BLOCK{endfor}
-\vspace{5pt}
-\textbf{Soft Skills:}\par
-\BLOCK{for skill in soft_skills} \VAR{skill}, \BLOCK{endfor}\par
+\BLOCK{if soft_skills}\textbf{Soft Skills:}\par\BLOCK{for skill in soft_skills}\VAR{skill}\BLOCK{if not loop.last}, \BLOCK{endif}\BLOCK{endfor}\par\BLOCK{endif}
+\BLOCK{endif}
+
+\BLOCK{if languages}
+\section*{Languages}
+\BLOCK{for lang in languages}\BLOCK{if lang.name}\VAR{lang.name}\BLOCK{if lang.proficiency} (\VAR{lang.proficiency})\BLOCK{endif}\par\BLOCK{endif}\BLOCK{endfor}
+\BLOCK{endif}
 
 \end{leftcolumn}
 
-% --- RIGHT COLUMN ---
 \begin{rightcolumn}
 \raggedright
 
-\section*{About Me}
+\BLOCK{if summary}
+\section*{Profile}
 \VAR{summary}\par
+\BLOCK{endif}
 
+\BLOCK{if experience}
 \section*{Work Experience}
 \BLOCK{for exp in experience}
-\textbf{\VAR{exp.company}} \hfill \VAR{exp.start} - \VAR{exp.end}\par
-\VAR{exp.description}\par\vspace{10pt}
+\BLOCK{if exp.company or exp.role or exp.description}
+\textbf{\BLOCK{if exp.role}\VAR{exp.role} — \BLOCK{endif}\VAR{exp.company}} \hfill \color{muted}\VAR{exp.start}\BLOCK{if exp.end} - \VAR{exp.end}\BLOCK{endif}\color{ink}\par
+\VAR{exp.description}\par\vspace{8pt}
+\BLOCK{endif}
 \BLOCK{endfor}
+\BLOCK{endif}
 
+\BLOCK{if projects}
 \section*{Projects}
 \BLOCK{for proj in projects}
-\textbf{\VAR{proj.name}}\par
-\VAR{proj.description}\par\vspace{10pt}
+\BLOCK{if proj.name}
+\textbf{\VAR{proj.name}}\BLOCK{if proj.tech} \small(\VAR{proj.tech})\normalsize\BLOCK{endif}\par
+\VAR{proj.description}\par\vspace{7pt}
+\BLOCK{endif}
+\BLOCK{endfor}
+\BLOCK{endif}
+
+\BLOCK{if certifications}
+\section*{Certifications}
+\BLOCK{for cert in certifications}
+\BLOCK{if cert.name}\textbf{\VAR{cert.name}}\BLOCK{if cert.issuer} — \VAR{cert.issuer}\BLOCK{endif}\BLOCK{if cert.date} (\VAR{cert.date})\BLOCK{endif}\par\vspace{3pt}\BLOCK{endif}
+\BLOCK{endfor}
+\BLOCK{endif}
+
+\BLOCK{if achievements}
+\section*{Achievements}
+\BLOCK{for ach in achievements}
+\BLOCK{if ach.title}\textbf{\VAR{ach.title}}\BLOCK{if ach.description}: \VAR{ach.description}\BLOCK{endif}\par\vspace{3pt}\BLOCK{endif}
+\BLOCK{endfor}
+\BLOCK{endif}
+
+\BLOCK{for custom in custom_sections}
+\BLOCK{if custom.title and custom["items"]}
+\section*{\VAR{custom.title}}
+\BLOCK{for item in custom["items"]}
+\textbf{\VAR{item.title}}\BLOCK{if item.date} \hfill \VAR{item.date}\BLOCK{endif}\par
+\BLOCK{if item.description}\VAR{item.description}\par\BLOCK{endif}\vspace{4pt}
+\BLOCK{endfor}
+\BLOCK{endif}
 \BLOCK{endfor}
 
 \end{rightcolumn}
-
 \end{paracol}
 \end{document}

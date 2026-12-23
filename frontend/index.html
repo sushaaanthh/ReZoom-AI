@@ -1,59 +1,452 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ReZoom AI | ATS-Friendly Resume Builder</title>
-    <link rel="stylesheet" href="css/style.css">
-    <script src="https://unpkg.com/lucide@latest"></script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ReZoom AI — Career Studio &amp; AI Resume Platform</title>
+  <meta name="description" content="Build, optimize, and analyze ATS-conscious resumes with Swiss typographic precision and truthful AI assistance.">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/templates.css">
 </head>
-<body class="dark-mode">
-    <nav class="main-nav">
-        <div class="logo text-amber">ReZoom AI</div>
-        <div class="nav-actions">
-            <button class="theme-toggle" id="theme-toggle" aria-label="Toggle Theme">
-                <i data-lucide="sun" id="theme-icon"></i>
-            </button>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="#" class="brand-mark" aria-label="ReZoom AI Home">
+        <span class="brand-square" aria-hidden="true"></span>
+        <span>REZOOM AI</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary Navigation">
+        <a href="#product" class="nav-link">Product</a>
+        <a href="#features" class="nav-link">Features</a>
+        <a href="#templates" class="nav-link">Resume Templates</a>
+        <a href="#how-it-works" class="nav-link">How It Works</a>
+      </nav>
+
+      <div class="header-actions">
+        <a href="dashboard.html?auth=signin" class="btn btn-ghost btn-sm">Sign In</a>
+        <a href="dashboard.html?auth=register" class="btn btn-primary btn-sm magnetic">Get Started</a>
+      </div>
+
+      <button type="button" class="btn btn-outline btn-sm mobile-menu-btn" id="mobile-menu-toggle" aria-expanded="false" aria-controls="mobile-nav-drawer">
+        Menu
+      </button>
+    </div>
+
+    <div id="mobile-nav-drawer" class="hidden" style="border-top:1px solid var(--border);background:var(--surface);padding:16px 18px;">
+      <div class="flex" style="flex-direction:column;gap:12px;">
+        <a href="#product" class="nav-link">Product</a>
+        <a href="#features" class="nav-link">Features</a>
+        <a href="#templates" class="nav-link">Resume Templates</a>
+        <a href="#how-it-works" class="nav-link">How It Works</a>
+        <div class="flex gap-2 mt-2">
+          <a href="dashboard.html?auth=signin" class="btn btn-outline btn-sm w-full">Sign In</a>
+          <a href="dashboard.html?auth=register" class="btn btn-primary btn-sm w-full">Get Started</a>
         </div>
-    </nav>
-    <header class="hero">
-        <div class="hero-content fade-in">
-            <h1>Build the Perfect Resume.<br><span class="text-amber ats-heading-class">Beat the ATS.</span></h1>
-            <p class="subtitle">AI-powered matching, smart prioritization, and beautiful LaTeX exports perfectly tailored for your next role.</p>
-            <div style="display: flex; justify-content: center; margin-top: 30px;">
-                <a href="dashboard.html?tab=maker" class="btn-primary" style="text-decoration: none;">
-                    Start Building <i data-lucide="arrow-right"></i>
-                </a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- HERO -->
+    <section class="hero-section ambient-zone" id="product">
+      <div class="container hero-grid">
+        <div>
+          <span class="eyebrow"><span class="eyebrow-dot"></span> AI Career Studio · Precision Resume Engineering</span>
+          <h1 class="hero-title">
+            YOUR EXPERIENCE.<br>
+            <span class="accent-word">BETTER PRESENTED.</span>
+          </h1>
+          <p class="hero-copy">
+            ReZoom AI helps you structure, refine, and evaluate your resume with disciplined typography, transparent ATS estimation, and non-fabricating AI guidance—all inside one focused workspace.
+          </p>
+          <div class="hero-cta-row">
+            <a href="dashboard.html?tab=builder" class="btn btn-primary btn-lg magnetic">
+              Build My Resume
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
+            </a>
+            <a href="#features" class="btn btn-outline btn-lg">Explore Features</a>
+          </div>
+          <div class="credibility-strip">
+            <div class="cred-item"><span class="tick"></span> LaTeX PDF &amp; DOCX export</div>
+            <div class="cred-item"><span class="tick"></span> Zero-fabrication AI rules</div>
+            <div class="cred-item"><span class="tick"></span> Real-time A4 live preview</div>
+            <div class="cred-item"><span class="tick"></span> Version history &amp; autosave</div>
+          </div>
+        </div>
+
+        <div class="hero-stage">
+          <div class="stage-toolbar">
+            <span class="text-xs text-muted" style="font-weight:600;">LIVE DOCUMENT PREVIEW</span>
+            <div class="stage-pills" role="group" aria-label="Hero preview template">
+              <button type="button" class="stage-pill active" data-hero-tpl="classic">Classic</button>
+              <button type="button" class="stage-pill" data-hero-tpl="modern">Modern</button>
+              <button type="button" class="stage-pill" data-hero-tpl="minimal">Minimal</button>
             </div>
+          </div>
+          <div class="hero-paper" id="hero-live-paper">
+            <div class="scan-line" aria-hidden="true"></div>
+            <div id="hero-paper-content"></div>
+          </div>
         </div>
-    </header>
-    <main class="feature-grid" style="margin: 0 auto; padding: 0 20px 60px 20px;">
-        <div class="glass-panel feature-card fade-in" style="animation-delay: 0.1s;">
-            <i data-lucide="layout-template"></i>
-            <h3>Smart Builder</h3>
-            <p class="text-muted">Dynamic, section-based editing with real-time tracking.</p>
+      </div>
+    </section>
+
+    <!-- 01. HOW IT WORKS -->
+    <section class="section-block" id="how-it-works">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <span class="section-index">01 / WORKFLOW</span>
+            <h2 class="section-title">How ReZoom AI Works</h2>
+          </div>
+          <p class="section-lead">Three structured stages from raw draft or PDF import to a print-accurate, role-aligned document.</p>
         </div>
-        <div class="glass-panel feature-card fade-in" style="animation-delay: 0.2s;">
-            <i data-lucide="target"></i>
-            <h3>Job Match</h3>
-            <p class="text-muted">Compare your resume against any job description instantly.</p>
+        <div class="grid-3">
+          <article class="swiss-card ambient-zone">
+            <span class="section-index">STEP 01</span>
+            <h3>Import or Draft Sections</h3>
+            <p>Upload an existing text-based PDF to auto-populate structured sections, or compose from scratch inside the split-screen studio editor.</p>
+          </article>
+          <article class="swiss-card ambient-zone">
+            <span class="section-index">STEP 02</span>
+            <h3>Optimize &amp; Match Truthfully</h3>
+            <p>Compare against a target job description, inspect keyword and skill gaps, and review line-by-line AI edits you can accept or reject individually.</p>
+          </article>
+          <article class="swiss-card ambient-zone">
+            <span class="section-index">STEP 03</span>
+            <h3>Switch Templates &amp; Export</h3>
+            <p>Preview your layout on live A4 paper, checkpoint versions safely, and export crisp PDF (LaTeX-compiled) or editable DOCX files.</p>
+          </article>
         </div>
-        <div class="glass-panel feature-card fade-in" style="animation-delay: 0.3s;">
-            <i data-lucide="sparkles"></i>
-            <h3>AI Suggestions</h3>
-            <p class="text-muted">Discover missing keywords and phrasing improvements automatically.</p>
+      </div>
+    </section>
+
+    <!-- 02. AI OPTIMIZATION -->
+    <section class="section-block" id="optimization">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <span class="section-index">02 / AI RESUME OPTIMIZATION</span>
+            <h2 class="section-title">Sharper Phrasing.<br>Zero Invented Facts.</h2>
+          </div>
+          <p class="section-lead">Every suggestion preserves your true companies, dates, and tools—flagging vague wording and prompting where you can add real metrics.</p>
         </div>
-    </main>
-    <script>
-        lucide.createIcons();
-        const themeToggle = document.getElementById('theme-toggle');
-        const themeIcon = document.getElementById('theme-icon');
-        themeToggle.addEventListener('click', () => {
-            document.body.classList.toggle('light-mode');
-            const isLight = document.body.classList.contains('light-mode');
-            themeIcon.setAttribute('data-lucide', isLight ? 'moon' : 'sun');
-            lucide.createIcons();
-        });
-    </script>
+
+        <div class="compare-grid">
+          <div class="compare-col">
+            <span class="badge">Original Draft</span>
+            <div class="bullet-sample">
+              "Helped the backend team work on APIs and database queries to make the app faster for users."
+            </div>
+            <div class="bullet-sample">
+              "Responsible for managing deployment scripts and fixing bugs in production."
+            </div>
+            <p class="text-sm text-muted mt-4">Passive verbs, unanchored scope, and buried technical nouns make strong engineering work harder for recruiters to scan.</p>
+          </div>
+          <div class="compare-col">
+            <span class="badge badge-accent">Reviewable AI Suggestion</span>
+            <div class="bullet-sample improved">
+              "Refactored REST API endpoints and SQL queries to reduce response latency by <strong>[X%]</strong> across core user workflows."
+            </div>
+            <div class="bullet-sample improved">
+              "Maintained CI/CD deployment pipelines and resolved production incidents across <strong>[N]</strong> backend services."
+            </div>
+            <p class="text-sm text-muted mt-4">Placeholders like <code>[X%]</code> prompt you for real outcomes without ever fabricating numbers.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 03. ATS & JD MATCHING & SKILL GAP -->
+    <section class="section-block" id="ats-matching">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <span class="section-index">03 / DIAGNOSTICS</span>
+            <h2 class="section-title">ATS Analysis, Job Matching<br>&amp; Skill Gap Visibility</h2>
+          </div>
+          <p class="section-lead">Transparent heuristic scoring separated cleanly from LLM extraction—always presented as an estimate, never a guarantee.</p>
+        </div>
+
+        <div class="grid-3">
+          <div class="swiss-card">
+            <span class="badge badge-ink">ATS Compatibility</span>
+            <h3>Structural &amp; Keyword Audit</h3>
+            <p>Checks section completeness, contact visibility, formatting risks, weak sections, and weighted term relevance using exact + alias matching.</p>
+          </div>
+          <div class="swiss-card">
+            <span class="badge badge-accent">Job Description Matcher</span>
+            <h3>Role Alignment Breakdown</h3>
+            <p>Paste any job posting to inspect match percentage, relevant experience highlights, keyword coverage, and priority improvements.</p>
+          </div>
+          <div class="swiss-card">
+            <span class="badge">Skill Gap Analysis</span>
+            <h3>Honest Gap Identification</h3>
+            <p>Separates matched capabilities from missing requirements and recommends framing genuine adjacent work without inventing qualifications.</p>
+          </div>
+        </div>
+
+        <div class="panel-subtle mt-4" style="padding:14px 18px;border-left:3px solid var(--accent);">
+          <p class="text-sm text-secondary">
+            <strong>Transparency Note:</strong> ATS scores produced by ReZoom AI are algorithmic estimates based on structure, keyword coverage, and experience heuristics—not guarantees of passing an employer's screening system.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 04. RESUME TEMPLATES -->
+    <section class="section-block" id="templates">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <span class="section-index">04 / TEMPLATES</span>
+            <h2 class="section-title">Six ATS-Conscious Templates</h2>
+          </div>
+          <p class="section-lead">Switch layouts at any time without losing a single field. Every template exports cleanly to PDF and DOCX.</p>
+        </div>
+
+        <div class="template-grid" id="landing-template-grid"></div>
+      </div>
+    </section>
+
+    <!-- 05. LIVE DOCUMENT EDITING PREVIEW -->
+    <section class="section-block" id="live-preview">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <span class="section-index">05 / LIVE STUDIO</span>
+            <h2 class="section-title">Try the Split-Screen Editor</h2>
+          </div>
+          <p class="section-lead">Type directly on the left and observe instantaneous Swiss paper formatting on the right.</p>
+        </div>
+
+        <div class="grid-2 panel" style="padding:24px;align-items:stretch;">
+          <div class="flex" style="flex-direction:column;gap:14px;">
+            <span class="badge badge-accent" style="align-self:flex-start;">Interactive Sandbox</span>
+            <div class="field">
+              <label for="lp-name">Candidate Name</label>
+              <input id="lp-name" class="input" type="text" value="Aarav Mehta">
+            </div>
+            <div class="field">
+              <label for="lp-headline">Target Headline</label>
+              <input id="lp-headline" class="input" type="text" value="Full-Stack Software Engineer · Distributed Systems">
+            </div>
+            <div class="field">
+              <label for="lp-summary">Professional Summary</label>
+              <textarea id="lp-summary" class="textarea" rows="3">Software engineer experienced in Python, Flask, and TypeScript web applications, focused on clean API architecture and measurable performance.</textarea>
+            </div>
+            <div class="field">
+              <label for="lp-skills">Core Technical Skills</label>
+              <input id="lp-skills" class="input" type="text" value="Python, TypeScript, Flask, PostgreSQL, Docker, REST APIs">
+            </div>
+            <a href="dashboard.html?tab=builder" class="btn btn-ink magnetic" style="align-self:flex-start;">Open Full Workspace Editor</a>
+          </div>
+
+          <div class="panel-subtle" style="padding:22px;display:flex;justify-content:center;align-items:flex-start;overflow:hidden;">
+            <div class="paper-sheet tpl-minimal" style="width:100%;min-height:360px;padding:28px 30px;font-size:9.5pt;" id="lp-live-sheet"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 06. PRODUCT FEATURE SHOWCASE -->
+    <section class="section-block" id="features">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <span class="section-index">06 / CAPABILITIES</span>
+            <h2 class="section-title">Engineered as a Complete<br>Career Workspace</h2>
+          </div>
+          <p class="section-lead">Every control is connected to real persistence, version history, and deterministic document export.</p>
+        </div>
+
+        <div class="grid-3">
+          <div class="swiss-card ambient-zone">
+            <span class="section-index">01</span>
+            <h3>Split-Screen Builder</h3>
+            <p>Manage personal info, summary, experience, education, skills, projects, certifications, achievements, languages, and custom sections with reordering, undo/redo, zoom, and autosave.</p>
+          </div>
+          <div class="swiss-card ambient-zone">
+            <span class="section-index">02</span>
+            <h3>Contextual AI Assistant</h3>
+            <p>Rewrite, shorten, expand, or adjust tone on individual sections—always preserving your original draft until you explicitly accept.</p>
+          </div>
+          <div class="swiss-card ambient-zone">
+            <span class="section-index">03</span>
+            <h3>Version Checkpoints</h3>
+            <p>Create named snapshots before major rewrites and restore any previous version with one click.</p>
+          </div>
+          <div class="swiss-card ambient-zone">
+            <span class="section-index">04</span>
+            <h3>Real Activity Analytics</h3>
+            <p>Track ATS score progression, optimization runs, completion rates, and recurring weaknesses derived solely from your stored sessions.</p>
+          </div>
+          <div class="swiss-card ambient-zone">
+            <span class="section-index">05</span>
+            <h3>Staged Processing Feedback</h3>
+            <p>Follow explicit parsing, analysis, and PDF compilation stages with safe cancellation and one-click retries.</p>
+          </div>
+          <div class="swiss-card ambient-zone">
+            <span class="section-index">06</span>
+            <h3>Isolated User Accounts</h3>
+            <p>Password-protected accounts, full JSON data export, notification controls, and permanent account deletion.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 07. PLACEHOLDER TESTIMONIALS -->
+    <section class="section-block" id="testimonials">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <span class="section-index">07 / FEEDBACK PREVIEW</span>
+            <h2 class="section-title">How Teams &amp; Candidates<br>Evaluate Their Drafts</h2>
+          </div>
+          <span class="badge badge-accent">Placeholder Content — Replace Before Public Launch</span>
+        </div>
+
+        <div class="grid-3">
+          <blockquote class="swiss-card">
+            <span class="badge mb-3">Sample Placeholder 01</span>
+            <p>"Having the split-screen paper preview beside individual AI suggestions made it simple to tighten my engineering bullets without losing my own voice."</p>
+            <footer class="mt-4 text-xs text-muted">— [Sample Name], Software Engineer [Placeholder]</footer>
+          </blockquote>
+          <blockquote class="swiss-card">
+            <span class="badge mb-3">Sample Placeholder 02</span>
+            <p>"The skill gap breakdown clearly separated what was missing from the job posting versus what I just hadn't surfaced from past projects."</p>
+            <footer class="mt-4 text-xs text-muted">— [Sample Name], Product Designer [Placeholder]</footer>
+          </blockquote>
+          <blockquote class="swiss-card">
+            <span class="badge mb-3">Sample Placeholder 03</span>
+            <p>"Being able to switch between Classic and Technical layouts and save version checkpoints saved hours of manual reformatting."</p>
+            <footer class="mt-4 text-xs text-muted">— [Sample Name], Data Analyst [Placeholder]</footer>
+          </blockquote>
+        </div>
+      </div>
+    </section>
+
+    <!-- 08. FAQ -->
+    <section class="section-block" id="faq">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <span class="section-index">08 / FAQ</span>
+            <h2 class="section-title">Frequently Asked Questions</h2>
+          </div>
+        </div>
+        <div class="faq-list" id="faq-list">
+          <div class="faq-item open">
+            <button type="button" class="faq-trigger">
+              <span>Does the AI Optimizer invent experience, metrics, or skills?</span>
+              <span class="faq-plus">+</span>
+            </button>
+            <div class="faq-panel">
+              <p>No. ReZoom AI is strictly constrained against fabricating companies, roles, dates, tools, or metrics. When a bullet lacks measurable outcomes, suggestions use explicit placeholders such as [X%] so you supply accurate figures.</p>
+            </div>
+          </div>
+          <div class="faq-item">
+            <button type="button" class="faq-trigger">
+              <span>Is an ATS score a guarantee that my resume will pass screening?</span>
+              <span class="faq-plus">+</span>
+            </button>
+            <div class="faq-panel">
+              <p>No. ATS scores are algorithmic estimates reflecting section completeness, keyword overlap (including common aliases), and experience alignment heuristics. Employers configure their screening systems differently.</p>
+            </div>
+          </div>
+          <div class="faq-item">
+            <button type="button" class="faq-trigger">
+              <span>What happens if I upload a scanned image PDF?</span>
+              <span class="faq-plus">+</span>
+            </button>
+            <div class="faq-panel">
+              <p>ReZoom AI inspects PDFs for selectable text and safely validates file size and structure. If a document is an image-only scan without embedded text, the parser alerts you clearly instead of guessing content.</p>
+            </div>
+          </div>
+          <div class="faq-item">
+            <button type="button" class="faq-trigger">
+              <span>Which export formats are supported?</span>
+              <span class="faq-plus">+</span>
+            </button>
+            <div class="faq-panel">
+              <p>You can export PDF documents (compiled cleanly via LaTeX with a reliable pure-Python fallback), editable Microsoft Word (.docx) files, and print-ready browser output.</p>
+            </div>
+          </div>
+          <div class="faq-item">
+            <button type="button" class="faq-trigger">
+              <span>Can I export or permanently delete my workspace data?</span>
+              <span class="faq-plus">+</span>
+            </button>
+            <div class="faq-panel">
+              <p>Yes. Every account is isolated, and Settings includes one-click JSON export of your resumes and activity as well as permanent account deletion.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 09. FINAL CTA -->
+    <section class="section-block ambient-zone" style="border-bottom:none;">
+      <div class="container flex items-center justify-between gap-4" style="flex-wrap:wrap;">
+        <div>
+          <span class="eyebrow"><span class="eyebrow-dot"></span> READY WHEN YOU ARE</span>
+          <h2 class="section-title" style="margin-top:10px;">Present Your Career With Precision.</h2>
+        </div>
+        <div class="flex gap-3">
+          <a href="dashboard.html?auth=register" class="btn btn-primary btn-lg magnetic">Get Started Free</a>
+          <a href="dashboard.html?tab=builder" class="btn btn-outline btn-lg">Open Studio</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <div class="brand-mark" style="color:#FFFFFF;">
+            <span class="brand-square" aria-hidden="true"></span>
+            <span>REZOOM AI</span>
+          </div>
+          <p class="mt-3 text-sm" style="color:rgba(255,255,255,0.65);max-width:300px;">
+            Swiss-precision AI resume workspace built around truthful editing, clean typography, and transparent ATS diagnostics.
+          </p>
+        </div>
+        <div class="footer-col">
+          <h4>PRODUCT</h4>
+          <ul>
+            <li><a href="dashboard.html?tab=builder">Resume Builder</a></li>
+            <li><a href="dashboard.html?tab=optimizer">AI Optimizer</a></li>
+            <li><a href="dashboard.html?tab=ats">ATS Analyzer</a></li>
+            <li><a href="dashboard.html?tab=matcher">JD Matcher</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h4>EXPLORE</h4>
+          <ul>
+            <li><a href="#how-it-works">How It Works</a></li>
+            <li><a href="#templates">Resume Templates</a></li>
+            <li><a href="#features">Features</a></li>
+            <li><a href="#faq">FAQ</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h4>LEGAL &amp; PRIVACY</h4>
+          <ul>
+            <li><button type="button" data-legal="privacy">Privacy Policy</button></li>
+            <li><button type="button" data-legal="terms">Terms of Service</button></li>
+            <li><button type="button" data-legal="ai-policy">Zero-Fabrication AI Policy</button></li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>© 2026 ReZoom AI. All rights reserved.</span>
+        <span>Built with Flask, Groq AI &amp; LaTeX Document Pipeline</span>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module" src="js/landing.js"></script>
 </body>
 </html>

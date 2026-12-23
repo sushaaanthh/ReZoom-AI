@@ -1,74 +1,41 @@
-from groq import Groq
-import os
+"""
+AI Resume Optimizer & Writing Assistant Service.
+Uses centralized Groq configuration and strictly prevents fabricating facts.
+"""
+
 import json
+import logging
 
-def optimize_resume_content(parsed_data, job_desc):
-    api_key = os.getenv("GROQ_API_KEY")
-    if not api_key:
-        raise EnvironmentError("GROQ_API_KEY missing")
-        
-    client = Groq(api_key=api_key)
+from services.ai_client import chat_json
 
+logger = logging.getLogger("rezoom.optimizer")
+
+
+def optimize_resume_content(parsed_data: dict, job_desc: str) -> dict:
+    """
+    Legacy/direct optimizer returning reordered and refined experience, tech_skills, soft_skills.
+    Preserves zero-fabrication constraints.
+    """
+    jd_text = (job_desc or "").strip() or "General software/professional industry clarity and ATS best practices."
     prompt_content = f"""
 You are an AI Resume Optimization Agent.
 
-Your job is NOT just rewriting. You must ANALYZE, SCORE, RANK, and then RESTRUCTURE.
+Your job is to ANALYZE, SCORE, RANK, and RESTRUCTURE existing resume content for the target Job Description.
 
----
-
-### STEP 1: EXTRACT JD SIGNAL
-- Extract top 10–15 IMPORTANT keywords from the Job Description.
-- Prioritize: tools, frameworks, languages, role focus (e.g., backend, frontend, data).
-
----
-
-### STEP 2: SCORE RESUME ELEMENTS
-For EACH:
-- tech_skills category
-- individual skill inside category
-- experience bullet / description
-
-Assign a relevance score from 0 to 1 based on match with JD keywords.
-
----
-
-### STEP 3: REORDER (CRITICAL)
-- Sort tech_skills categories by HIGHEST scoring skills inside them
-- Sort skills within each category by score (descending)
-- Sort experience entries by relevance
-- Within each experience.description:
-    - Rewrite bullets to emphasize JD keywords
-    - Most relevant bullet FIRST
-
----
-r-
-### STEP 4: CONTEXTUAL REWRITING RULES
-- Use strong action verbs (Built, Developed, Optimized, Designed)
-- Map existing work to JD keywords IF logically valid
-- DO NOT fabricate tools, projects, or responsibilities
-- DO NOT introduce new companies or roles
-
----
-
-### HARD CONSTRAINTS (VERY IMPORTANT)
-- ZERO hallucination
-- DO NOT add new skills
-- DO NOT infer unmentioned technologies
-- Only reorder + rephrase existing data
-
----
+### STRICT ZERO-FABRICATION RULES
+- DO NOT invent tools, companies, job titles, dates, metrics, or responsibilities.
+- DO NOT add skills not already mentioned or clearly demonstrated in the input data.
+- Improve action verbs, clarity, and relevance ordering ONLY using facts in the input.
 
 ### OUTPUT FORMAT (STRICT JSON ONLY)
-
-Return ONLY this structure:
-
 {{
     "experience": [
         {{
             "company": "Company Name & Role",
+            "role": "Role Title if separate",
             "start": "Date",
             "end": "Date",
-            "description": "Rewritten bullet points ordered by relevance"
+            "description": "Rewritten bullet points ordered by relevance, separated by \\n"
         }}
     ],
     "tech_skills": [
@@ -80,52 +47,155 @@ Return ONLY this structure:
     "soft_skills": ["Skill 1", "Skill 2"]
 }}
 
----
-
-### VALIDATION BEFORE OUTPUT
-- Ensure JSON is valid
-- Ensure no extra keys
-- Ensure no missing fields
-- Ensure ordering reflects relevance scoring
-
----
-
-### INPUT DATA
-
 JOB DESCRIPTION:
-{job_desc}
+{jd_text[:6000]}
 
 RESUME DATA:
-Experience: {parsed_data.get('experience', [])}
-Tech Skills: {parsed_data.get('tech_skills', [])}
-Soft Skills: {parsed_data.get('soft_skills', [])}
+Experience: {json.dumps(parsed_data.get('experience', []), ensure_ascii=False)}
+Tech Skills: {json.dumps(parsed_data.get('tech_skills', []), ensure_ascii=False)}
+Soft Skills: {json.dumps(parsed_data.get('soft_skills', []), ensure_ascii=False)}
 """
+    result = chat_json(
+        system_prompt="You are a strict JSON generator. Output ONLY valid JSON. Never fabricate facts.",
+        user_prompt=prompt_content,
+        temperature=0.1,
+        max_tokens=2500,
+    )
+    return {
+        "experience": result.get("experience", parsed_data.get("experience", [])),
+        "tech_skills": result.get("tech_skills", parsed_data.get("tech_skills", [])),
+        "soft_skills": result.get("soft_skills", parsed_data.get("soft_skills", [])),
+    }
 
-    try:
-        completion = client.chat.completions.create(
-            messages=[
-                {
-                    "role": "system",
-                    "content": "You are a strict JSON generator. Output ONLY valid JSON. No explanations."
-                },
-                {
-                    "role": "user",
-                    "content": prompt_content
-                }
-            ],
-            model="llama-3.3-70b-specdec",
-            response_format={"type": "json_object"},
-            temperature=0.1  # Lower = more deterministic ranking
-        )
 
-        raw_content = completion.choices[0].message.content.strip()
+def generate_optimization_suggestions(resume_data: dict, job_desc: str = "") -> dict:
+    """
+    Produce granular, user-reviewable optimization suggestions (accept/reject individually).
+    Never invents numbers or credentials; uses [X%] placeholders when suggesting quantification.
+    """
+    jd_section = (job_desc or "").strip()
+    jd_context = jd_section[:5000] if jd_section else "No target job description provided — focus on general impact, action verbs, clarity, and ATS readability."
 
-        if "```json" in raw_content:
-            raw_content = raw_content.split("```json")[1].split("```")[0]
-        elif "```" in raw_content:
-            raw_content = raw_content.split("```")[1].split("```")[0]
+    prompt = f"""
+Review the candidate resume and return granular, reviewable suggestions.
+CRITICAL RULES:
+1. ZERO FABRICATION: Never invent companies, tools, certifications, or specific numbers not present in the resume.
+2. When suggesting measurable impact where numbers are missing, use explicit placeholders like [X%], [N users], or [time saved] so the user fills in their true metrics.
+3. Preserve all factual context. Return valid JSON ONLY.
 
-        return json.loads(raw_content.strip())
+Required JSON schema:
+{{
+  "summary_suggestion": {{
+    "original": "<exact current summary>",
+    "suggested": "<improved summary or empty if already strong>",
+    "reason": "<why this improves clarity/alignment>"
+  }},
+  "bullet_suggestions": [
+    {{
+      "id": "b1",
+      "experience_index": 0,
+      "company": "<company name>",
+      "category": "action_verb | clarity | vague_statement | quantify_prompt",
+      "original": "<exact original bullet or snippet>",
+      "suggested": "<refined bullet preserving facts, using [X] placeholder only if metric needed>",
+      "reason": "<concise explanation>"
+    }}
+  ],
+  "vague_statements": [
+    {{
+      "location": "<section/company>",
+      "excerpt": "<vague phrase>",
+      "advice": "<how the user can clarify with concrete scope or outcome>"
+    }}
+  ],
+  "reordered_tech_skills": [
+    {{
+      "type": "<category>",
+      "skills": "<comma-separated existing skills reordered by JD relevance>"
+    }}
+  ],
+  "action_verb_upgrades": [
+    {{"weak": "<weak phrase e.g. Helped with>", "strong": "<stronger verb e.g. Spearheaded / Engineered>"}}
+  ]
+}}
 
-    except Exception as e:
-        raise RuntimeError(f"Groq optimization failed: {str(e)}")
+TARGET JOB DESCRIPTION:
+{jd_context}
+
+RESUME JSON:
+{json.dumps({
+    "summary": resume_data.get("summary", ""),
+    "experience": resume_data.get("experience", []),
+    "projects": resume_data.get("projects", []),
+    "tech_skills": resume_data.get("tech_skills", []),
+}, ensure_ascii=False)}
+"""
+    raw = chat_json(
+        system_prompt="You are a precise career editor. Output valid JSON only. Never invent facts or fake metrics.",
+        user_prompt=prompt,
+        temperature=0.15,
+        max_tokens=2800,
+    )
+
+    return {
+        "summary_suggestion": raw.get("summary_suggestion") or {
+            "original": resume_data.get("summary", ""),
+            "suggested": "",
+            "reason": "",
+        },
+        "bullet_suggestions": raw.get("bullet_suggestions") or [],
+        "vague_statements": raw.get("vague_statements") or [],
+        "reordered_tech_skills": raw.get("reordered_tech_skills") or resume_data.get("tech_skills", []),
+        "action_verb_upgrades": raw.get("action_verb_upgrades") or [],
+    }
+
+
+def ai_writing_assist(action: str, text: str, section_type: str = "summary", tone: str = "executive") -> dict:
+    """
+    Contextual AI writing assistant for individual resume sections.
+    Actions: rewrite, shorten, expand, professional, tone, suggest.
+    """
+    clean_text = (text or "").strip()
+    if not clean_text and action != "suggest":
+        raise ValueError("Please provide existing text in this section before running AI assistance.")
+
+    instructions = {
+        "rewrite": "Rewrite this text for sharper impact, stronger action verbs, and ATS clarity while keeping every fact accurate.",
+        "shorten": "Condense this text by ~30-40% without losing key technical or measurable facts.",
+        "expand": "Elaborate slightly on clarity and professional framing using ONLY the information provided (use [X] placeholders if prompting for outcomes; never invent facts).",
+        "professional": "Elevate phrasing to crisp, executive-ready professional language without buzzword fluff.",
+        "tone": f"Adjust the writing voice to a {tone} tone while maintaining truthfulness and conciseness.",
+        "suggest": "Provide 3 structured improvement angles or draft starter lines based on the section type and existing content.",
+    }
+    task = instructions.get(action, instructions["rewrite"])
+
+    prompt = f"""
+Section Type: {section_type}
+Task: {task}
+
+Original Text:
+{clean_text or "(empty section)"}
+
+Rules:
+- NEVER fabricate experience, metrics, companies, or skills.
+- Keep output ready to paste directly into a resume.
+- Return JSON ONLY:
+{{
+  "suggested_text": "<revised text>",
+  "alternatives": ["<optional alternative 1>", "<optional alternative 2>"],
+  "notes": "<one-sentence explanation of what changed>"
+}}
+"""
+    raw = chat_json(
+        system_prompt="You are a careful resume writing assistant. Output ONLY valid JSON. Never fabricate facts.",
+        user_prompt=prompt,
+        temperature=0.2,
+        max_tokens=1024,
+    )
+    return {
+        "action": action,
+        "original_text": clean_text,
+        "suggested_text": (raw.get("suggested_text") or "").strip(),
+        "alternatives": raw.get("alternatives") or [],
+        "notes": (raw.get("notes") or "").strip(),
+    }

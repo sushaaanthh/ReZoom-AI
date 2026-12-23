@@ -1,321 +1,1196 @@
-import { parsePDF, optimizeResume, analyzeMatch, generatePDF } from './api.js';
+/**
+ * ReZoom AI — Authenticated Career Studio Workspace Controller
+ */
 
-function syncThemeUI() {
-    if (typeof window.updateThemeUI === 'function') {
-        window.updateThemeUI();
-    } else {
-        const themeIcon = document.getElementById('theme-icon');
-        if (themeIcon) {
-            const isLight = document.body.classList.contains('light-mode');
-            themeIcon.setAttribute('data-lucide', isLight ? 'moon' : 'sun');
-        }
-    }
+import { api, getAuthToken, setAuthToken } from './api.js';
+import { renderAnalyzerView, renderAnalyticsView, renderOptimizerView } from './ai_views.js';
+import { ResumeBuilderController, createEmptyResumeData } from './builder.js';
+import { ICONS } from './icons.js';
+import {
+  escapeHtml,
+  initAmbientLighting,
+  initMagneticButtons,
+  openModal,
+  runStagedTask,
+  showToast,
+} from './interactions.js';
+import { RESUME_TEMPLATES, renderTemplateThumbnail } from './templates.js';
 
-    if (window.lucide && typeof window.lucide.createIcons === 'function') {
-        window.lucide.createIcons();
-    }
-}
+const NAV_ITEMS = [
+  { id: 'overview', label: 'Overview', icon: ICONS.overview },
+  { id: 'resumes', label: 'My Resumes', icon: ICONS.resumes },
+  { id: 'builder', label: 'Resume Builder', icon: ICONS.builder },
+  { id: 'optimizer', label: 'AI Optimizer', icon: ICONS.optimizer },
+  { id: 'ats', label: 'ATS Analyzer', icon: ICONS.ats },
+  { id: 'matcher', label: 'JD Matcher', icon: ICONS.matcher },
+  { id: 'templates', label: 'Resume Templates', icon: ICONS.templates },
+  { id: 'analytics', label: 'Analytics', icon: ICONS.analytics },
+  { id: 'settings', label: 'Settings', icon: ICONS.settings },
+];
 
-document.addEventListener('DOMContentLoaded', () => {
-    syncThemeUI();
-    initializeTheme(); 
-    initializeNavigation(); 
-    initializeTemplateSelection();
-    bindMakerEvents(); 
-    bindOptimizerEvents(); 
-    bindAnalyzerEvents();
-    
-    document.getElementById('add-edu-btn').addEventListener('click', () => addEducation());
-    document.getElementById('add-exp-btn').addEventListener('click', () => addExperience());
-    document.getElementById('add-proj-btn').addEventListener('click', () => addProject());
-    document.getElementById('add-skill-btn').addEventListener('click', () => addTechSkill());
+const TAB_ALIAS = {
+  maker: 'builder',
+  match: 'matcher',
+  score: 'ats',
+};
 
-    addEducation(); addExperience(); addProject(); addTechSkill();
-    activateTab(getInitialTabTarget());
+const state = {
+  user: null,
+  resumes: [],
+  activeResumeId: null,
+  currentView: 'overview',
+  resumeFilter: 'all',
+  resumeSearch: '',
+  resumeSort: 'updated',
+  builderCtrl: null,
+};
+
+/* ==========================================================================
+   INITIALIZATION & AUTHENTICATION
+   ========================================================================== */
+document.addEventListener('DOMContentLoaded', async () => {
+  initTopChrome();
+  bindAuthForms();
+
+  window.addEventListener('rezoom:unauthorized', () => {
+    setAuthToken('');
+    state.user = null;
+    showAuthGate('signin');
+  });
+
+  const params = new URLSearchParams(window.location.search);
+  const resetToken = params.get('reset_token');
+  if (resetToken) {
+    showAuthGate('forgot');
+    document.getElementById('rp-token').value = resetToken;
+    return;
+  }
+
+  try {
+    const me = await api.me();
+    await enterWorkspace(me.user);
+  } catch {
+    const requestedAuth = params.get('auth') || 'signin';
+    showAuthGate(requestedAuth);
+  }
 });
 
-function getInitialTabTarget() {
-    const params = new URLSearchParams(window.location.search);
-    const tab = params.get('tab');
-    if (tab) return `tab-${tab.replace(/^tab-/, '')}`;
-
-    const hash = window.location.hash.replace('#', '');
-    if (hash) return hash;
-
-    return 'tab-maker';
+function showAuthGate(tab = 'signin') {
+  document.getElementById('workspace-shell').classList.add('hidden');
+  document.getElementById('auth-gate').classList.remove('hidden');
+  switchAuthTab(tab);
+  initMagneticButtons();
+  initAmbientLighting();
 }
 
-function activateTab(targetId) {
-    const tab = document.querySelector(`.nav-icon[data-target="${targetId}"]`);
-    const content = document.getElementById(targetId);
-    const centerPanel = document.querySelector('.center-panel');
-    const rightPanel = document.getElementById('analytics-panel');
+function switchAuthTab(tab) {
+  document.getElementById('auth-error-box').classList.add('hidden');
+  document.querySelectorAll('[data-auth-tab]').forEach((btn) => {
+    const active = btn.dataset.authTab === tab;
+    btn.className = `btn ${active ? 'btn-ink' : 'btn-outline'} btn-sm w-full`;
+  });
+  document.getElementById('form-signin').classList.toggle('hidden', tab !== 'signin');
+  document.getElementById('form-register').classList.toggle('hidden', tab !== 'register');
+  document.getElementById('form-forgot').classList.toggle('hidden', tab !== 'forgot');
+}
 
-    if (!tab || !content) return;
+function showAuthError(msg) {
+  const box = document.getElementById('auth-error-box');
+  document.getElementById('auth-error-text').textContent = msg;
+  box.classList.remove('hidden');
+}
 
-    document.querySelectorAll('.nav-icon').forEach(item => item.classList.remove('active'));
-    document.querySelectorAll('.tab-content').forEach(item => item.classList.remove('active'));
-    document.querySelectorAll('.tab-content').forEach(item => {
-        item.style.display = 'none';
-        item.style.opacity = '0';
-    });
+function bindAuthForms() {
+  document.querySelectorAll('[data-auth-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => switchAuthTab(btn.dataset.authTab));
+  });
 
-    tab.classList.add('active');
-    content.classList.add('active');
-    content.style.display = 'block';
-    content.style.opacity = '1';
-
-    if (rightPanel) {
-        if (targetId === 'tab-score') rightPanel.classList.remove('hidden');
-        else rightPanel.classList.add('hidden');
-        rightPanel.style.display = targetId === 'tab-score' ? 'block' : 'none';
-        rightPanel.scrollTop = 0;
+  document.getElementById('form-signin').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const res = await api.login({
+        email: document.getElementById('si-email').value.trim(),
+        password: document.getElementById('si-password').value,
+      });
+      setAuthToken(res.token);
+      await enterWorkspace(res.user);
+    } catch (err) {
+      showAuthError(err.message);
     }
+  });
 
-    if (centerPanel) centerPanel.scrollTop = 0;
-
-    if (targetId === 'tab-maker') {
-        const firstInput = document.getElementById('maker-name');
-        if (firstInput) firstInput.focus({ preventScroll: true });
+  document.getElementById('form-register').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const res = await api.register({
+        name: document.getElementById('reg-name').value.trim(),
+        email: document.getElementById('reg-email').value.trim(),
+        password: document.getElementById('reg-password').value,
+      });
+      setAuthToken(res.token);
+      await enterWorkspace(res.user);
+    } catch (err) {
+      showAuthError(err.message);
     }
-}
+  });
 
-function initializeNavigation() {
-    const tabs = document.querySelectorAll('.nav-icon');
-
-    tabs.forEach(tab => {
-        tab.addEventListener('click', () => {
-            activateTab(tab.getAttribute('data-target'));
-        });
-    });
-}
-
-function initializeTheme() {
-    const themeToggle = document.getElementById('theme-toggle');
-    if(themeToggle) {
-        themeToggle.addEventListener('click', () => {
-            document.body.classList.toggle('light-mode');
-            syncThemeUI();
-        });
+  document.getElementById('form-forgot-request').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const box = document.getElementById('fp-status-box');
+    box.classList.remove('hidden');
+    try {
+      const res = await api.forgotPassword(document.getElementById('fp-email').value.trim());
+      box.innerHTML = `<p class="text-xs text-secondary">${escapeHtml(res.message)}</p>${
+        res.local_reset_token
+          ? `<p class="text-xs mt-2">Local Reset Token: <code style="user-select:all;">${escapeHtml(res.local_reset_token)}</code></p>`
+          : ''
+      }`;
+      if (res.local_reset_token) document.getElementById('rp-token').value = res.local_reset_token;
+    } catch (err) {
+      box.innerHTML = `<p class="text-xs text-accent">${escapeHtml(err.message)}</p>`;
     }
+  });
+
+  document.getElementById('form-reset-confirm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const res = await api.resetPassword({
+        token: document.getElementById('rp-token').value.trim(),
+        new_password: document.getElementById('rp-password').value,
+      });
+      showToast(res.message || 'Password updated.');
+      switchAuthTab('signin');
+    } catch (err) {
+      showAuthError(err.message);
+    }
+  });
+
+  document.getElementById('btn-guest-session').addEventListener('click', async () => {
+    try {
+      const res = await api.guest();
+      setAuthToken(res.token);
+      await enterWorkspace(res.user);
+    } catch (err) {
+      showAuthError(err.message);
+    }
+  });
 }
 
-function initializeTemplateSelection() {
-    window.selectedTemplate = 'classic';
-    document.querySelectorAll('.template-card').forEach(card => {
-        card.addEventListener('click', () => {
-            document.querySelectorAll('.template-card').forEach(c => c.classList.remove('active'));
-            card.classList.add('active');
-            window.selectedTemplate = card.getAttribute('data-template');
-        });
+async function enterWorkspace(user) {
+  state.user = user;
+  applyUserPreferences(user);
+
+  document.getElementById('auth-gate').classList.add('hidden');
+  document.getElementById('workspace-shell').classList.remove('hidden');
+
+  updateSidebarUserUI();
+  renderSidebarNav();
+  await refreshResumes();
+  await refreshNotifications();
+  refreshHealthStatus();
+
+  const params = new URLSearchParams(window.location.search);
+  const rawTab = (params.get('tab') || 'overview').toLowerCase();
+  const mappedTab = TAB_ALIAS[rawTab] || rawTab;
+  const tplParam = params.get('template');
+
+  if (tplParam && RESUME_TEMPLATES.some((t) => t.id === tplParam)) {
+    await startResumeWithTemplate(tplParam);
+    return;
+  }
+
+  const validTab = NAV_ITEMS.some((i) => i.id === mappedTab) ? mappedTab : 'overview';
+  navigateTo(validTab);
+}
+
+function applyUserPreferences(user) {
+  const prefs = user?.preferences || {};
+  document.body.classList.toggle('theme-dark', prefs.theme === 'dark');
+  document.body.classList.toggle('reduced-motion', Boolean(prefs.reduced_motion));
+}
+
+function updateSidebarUserUI() {
+  const u = state.user;
+  if (!u) return;
+  document.getElementById('sidebar-user-name').textContent = u.name;
+  document.getElementById('sidebar-user-email').textContent = u.is_guest ? 'Guest Session' : u.email;
+  const av = document.getElementById('sidebar-avatar');
+  if (u.avatar_url) {
+    av.innerHTML = `<img src="${escapeHtml(u.avatar_url)}" alt="${escapeHtml(u.name)}">`;
+  } else {
+    av.textContent = (u.name || 'R').trim().charAt(0).toUpperCase();
+  }
+}
+
+/* ==========================================================================
+   CHROME: SIDEBAR, TOPBAR, HEALTH, NOTIFICATIONS, SHORTCUTS
+   ========================================================================== */
+function initTopChrome() {
+  document.getElementById('btn-collapse-sidebar').innerHTML = ICONS.sidebar;
+  document.getElementById('bell-icon-host').innerHTML = ICONS.bell;
+
+  const sidebar = document.getElementById('ws-sidebar');
+  if (localStorage.getItem('rezoom_sidebar_collapsed') === '1') {
+    sidebar.classList.add('collapsed');
+  }
+
+  document.getElementById('btn-collapse-sidebar').addEventListener('click', () => {
+    sidebar.classList.toggle('collapsed');
+    localStorage.setItem('rezoom_sidebar_collapsed', sidebar.classList.contains('collapsed') ? '1' : '0');
+  });
+
+  document.getElementById('btn-mobile-sidebar').addEventListener('click', () => {
+    sidebar.classList.toggle('mobile-open');
+  });
+
+  document.getElementById('btn-signout').addEventListener('click', async () => {
+    try {
+      await api.logout();
+    } catch {
+      // ignore
+    }
+    setAuthToken('');
+    state.user = null;
+    showAuthGate('signin');
+  });
+
+  const bellBtn = document.getElementById('btn-notif-bell');
+  const dropdown = document.getElementById('notif-dropdown');
+  bellBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    dropdown.classList.toggle('hidden');
+  });
+  document.addEventListener('click', (e) => {
+    if (!dropdown.contains(e.target) && !bellBtn.contains(e.target)) {
+      dropdown.classList.add('hidden');
+    }
+  });
+
+  document.getElementById('btn-mark-all-read').addEventListener('click', async () => {
+    await api.markAllNotificationsRead();
+    refreshNotifications();
+  });
+
+  document.getElementById('health-status-pill').addEventListener('click', () => navigateTo('settings'));
+
+  const searchInp = document.getElementById('global-search-input');
+  searchInp.addEventListener('input', (e) => {
+    state.resumeSearch = e.target.value;
+    if (state.currentView !== 'resumes' && e.target.value.trim()) {
+      navigateTo('resumes');
+    } else if (state.currentView === 'resumes') {
+      renderMyResumesView();
+    }
+  });
+
+  document.getElementById('btn-shortcuts-help').addEventListener('click', openShortcutsModal);
+
+  document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      searchInp.focus();
+    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && state.currentView === 'builder') {
+      e.preventDefault();
+      state.builderCtrl?.persistNow({ snapshotLabel: 'Manual save' });
+      showToast('Resume saved.');
+    } else if (e.key === '?' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
+      openShortcutsModal();
+    }
+  });
+}
+
+function openShortcutsModal() {
+  openModal({
+    title: 'Keyboard Shortcuts',
+    bodyHtml: `
+      <div class="flex" style="flex-direction:column;gap:10px;">
+        <div class="flex justify-between text-sm"><span>Quick Search Resumes</span><span class="badge">Ctrl + K</span></div>
+        <div class="flex justify-between text-sm"><span>Save Resume Checkpoint (Builder)</span><span class="badge">Ctrl + S</span></div>
+        <div class="flex justify-between text-sm"><span>Close Active Modal</span><span class="badge">Esc</span></div>
+        <div class="flex justify-between text-sm"><span>Open Shortcuts Guide</span><span class="badge">?</span></div>
+      </div>
+    `,
+    confirmLabel: 'Done',
+    showCancel: false,
+  });
+}
+
+function renderSidebarNav() {
+  const nav = document.getElementById('ws-nav');
+  nav.innerHTML = NAV_ITEMS.map(
+    (item) => `
+      <button type="button" class="ws-nav-item ${item.id === state.currentView ? 'active' : ''}" data-nav="${item.id}" title="${item.label}">
+        ${item.icon}
+        <span class="nav-label">${item.label}</span>
+      </button>
+    `
+  ).join('');
+
+  nav.querySelectorAll('[data-nav]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.getElementById('ws-sidebar').classList.remove('mobile-open');
+      navigateTo(btn.dataset.nav);
     });
+  });
 }
 
-function addEducation(data = {}) {
-    const id = Date.now();
-    const html = `
-    <div class="dynamic-item glass-panel mt-2" id="edu-${id}" style="padding: 15px;">
-        <div style="display: flex; justify-content: space-between;"><h5>Education</h5><button class="btn-secondary" style="padding: 5px 10px;" onclick="document.getElementById('edu-${id}').remove()">X</button></div>
-        <div class="grid-2-col mt-2">
-            <input type="text" class="edu-uni" placeholder="University Name" value="${data.university || ''}">
-            <input type="text" class="edu-degree" placeholder="Degree / Specialization" value="${data.degree || ''}">
-            <input type="text" class="edu-city" placeholder="City" value="${data.city || ''}">
-            <input type="text" class="edu-country" placeholder="Country" value="${data.country || ''}">
-            <input type="text" class="edu-grades" placeholder="Grades" value="${data.grades || ''}">
-            <div style="display: flex; gap: 10px;">
-                <input type="text" class="edu-start" placeholder="Start" value="${data.start || ''}">
-                <input type="text" class="edu-end" placeholder="End" value="${data.end || ''}">
+async function refreshHealthStatus() {
+  const label = document.getElementById('health-label');
+  const dot = document.getElementById('health-dot');
+  try {
+    const [h, ai] = await Promise.all([api.health(), api.aiHealth().catch((e) => e.details || { available: false })]);
+    if (h.status === 'healthy' && ai.available) {
+      label.textContent = `AI Ready · ${h.ai_model}`;
+      dot.style.background = '#FF5A1F';
+    } else if (h.status === 'healthy') {
+      label.textContent = 'Server Ready · AI Check';
+      dot.style.background = '#0A0A0A';
+    } else {
+      label.textContent = 'Degraded';
+    }
+  } catch {
+    label.textContent = 'Backend Offline';
+  }
+}
+
+async function refreshNotifications() {
+  try {
+    const res = await api.notifications();
+    const badge = document.getElementById('notif-unread-badge');
+    const list = document.getElementById('notif-list');
+    if (res.unread_count > 0) {
+      badge.textContent = String(res.unread_count);
+      badge.classList.remove('hidden');
+    } else {
+      badge.classList.add('hidden');
+    }
+    const items = res.notifications || [];
+    list.innerHTML = items.length
+      ? items
+          .map(
+            (n) => `
+          <div class="entry-card" style="opacity:${n.read_at ? '0.68' : '1'};cursor:pointer;" data-notif-id="${n.id}">
+            <div class="flex justify-between items-center gap-2">
+              <strong class="text-xs">${escapeHtml(n.title)}</strong>
+              ${n.read_at ? '' : '<span class="eyebrow-dot"></span>'}
             </div>
+            <p class="text-xs text-secondary mt-2">${escapeHtml(n.message)}</p>
+            <span class="text-xs text-muted">${new Date(n.created_at).toLocaleString()}</span>
+          </div>
+        `
+          )
+          .join('')
+      : '<p class="text-xs text-muted" style="padding:12px;">No notifications yet.</p>';
+
+    list.querySelectorAll('[data-notif-id]').forEach((el) => {
+      el.addEventListener('click', async () => {
+        await api.markNotificationRead(el.dataset.notifId);
+        refreshNotifications();
+      });
+    });
+  } catch {
+    // non-fatal
+  }
+}
+
+async function refreshResumes() {
+  const res = await api.listResumes({ status: 'all' });
+  state.resumes = res.resumes || [];
+  if (state.activeResumeId && !state.resumes.some((r) => r.id === state.activeResumeId)) {
+    state.activeResumeId = null;
+  }
+  if (!state.activeResumeId && state.resumes.length) {
+    state.activeResumeId = state.resumes[0].id;
+  }
+}
+
+function getActiveResume() {
+  return state.resumes.find((r) => r.id === state.activeResumeId) || state.resumes[0] || null;
+}
+
+/* ==========================================================================
+   VIEW NAVIGATION
+   ========================================================================== */
+async function navigateTo(viewId) {
+  state.currentView = viewId;
+  const navMeta = NAV_ITEMS.find((i) => i.id === viewId);
+  document.getElementById('topbar-view-title').textContent = navMeta ? navMeta.label : 'Workspace';
+
+  document.querySelectorAll('[data-nav]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.nav === viewId);
+  });
+  document.querySelectorAll('.ws-view').forEach((v) => v.classList.remove('active'));
+  const targetView = document.getElementById(`view-${viewId}`);
+  if (targetView) targetView.classList.add('active');
+
+  switch (viewId) {
+    case 'overview':
+      await renderOverviewView();
+      break;
+    case 'resumes':
+      renderMyResumesView();
+      break;
+    case 'builder':
+      await renderBuilderView();
+      break;
+    case 'optimizer':
+      renderOptimizerView(targetView, {
+        resumes: state.resumes.filter((r) => r.status === 'active'),
+        activeResumeId: state.activeResumeId,
+        onResumeUpdated: async (rid) => {
+          await refreshResumes();
+          await refreshNotifications();
+          state.activeResumeId = rid;
+          navigateTo('builder');
+        },
+      });
+      break;
+    case 'ats':
+      renderAnalyzerView(targetView, {
+        mode: 'ats',
+        resumes: state.resumes.filter((r) => r.status === 'active'),
+        activeResumeId: state.activeResumeId,
+        onAnalysisComplete: async () => {
+          await refreshResumes();
+          await refreshNotifications();
+        },
+      });
+      break;
+    case 'matcher':
+      renderAnalyzerView(targetView, {
+        mode: 'matcher',
+        resumes: state.resumes.filter((r) => r.status === 'active'),
+        activeResumeId: state.activeResumeId,
+        onAnalysisComplete: async () => {
+          await refreshResumes();
+          await refreshNotifications();
+        },
+      });
+      break;
+    case 'templates':
+      renderTemplatesGalleryView();
+      break;
+    case 'analytics':
+      await renderAnalyticsView(targetView);
+      break;
+    case 'settings':
+      await renderSettingsView();
+      break;
+  }
+
+  initMagneticButtons(targetView);
+  initAmbientLighting(targetView);
+}
+
+/* ==========================================================================
+   1. OVERVIEW VIEW (Real Data Only)
+   ========================================================================== */
+async function renderOverviewView() {
+  const root = document.getElementById('view-overview');
+  root.innerHTML = `<div class="kpi-grid">${[1, 2, 3, 4].map(() => '<div class="kpi-card"><div class="skeleton" style="height:60px;"></div></div>').join('')}</div>`;
+
+  let analytics;
+  try {
+    analytics = await api.analytics();
+  } catch (err) {
+    root.innerHTML = `<div class="panel" style="padding:24px;"><p class="text-accent">${escapeHtml(err.message)}</p></div>`;
+    return;
+  }
+
+  const s = analytics.summary;
+  const recentDocs = state.resumes.slice(0, 4);
+  const trend = analytics.activity_trend || [];
+  const recs = analytics.recent_recommendations || [];
+  const recentEvents = analytics.recent_activity || [];
+
+  root.innerHTML = `
+    ${
+      state.resumes.length === 0
+        ? `
+      <div class="panel ambient-zone mb-6" style="padding:26px;border-left:4px solid var(--accent);">
+        <span class="eyebrow"><span class="eyebrow-dot"></span> ONBOARDING</span>
+        <h2 class="font-display mt-2" style="font-size:2rem;">Start Your First Resume</h2>
+        <p class="text-sm text-secondary mt-2" style="max-width:620px;">
+          Create a blank structured resume in the Split-Screen Builder or import an existing text-based PDF. All analytics and recommendations will populate automatically from your real activity.
+        </p>
+        <div class="flex gap-2 mt-4" style="flex-wrap:wrap;">
+          <button type="button" class="btn btn-primary magnetic" id="ov-create-first">Create Blank Resume</button>
+          <label class="btn btn-outline" style="cursor:pointer;">
+            Import PDF Resume
+            <input type="file" id="ov-import-pdf" accept=".pdf" class="sr-only">
+          </label>
         </div>
-    </div>`;
-    document.getElementById('education-container').insertAdjacentHTML('beforeend', html);
-}
+        <div id="ov-stage-host"></div>
+      </div>
+    `
+        : ''
+    }
 
-function addExperience(data = {}) {
-    const id = Date.now();
-    const html = `
-    <div class="dynamic-item glass-panel mt-2" id="exp-${id}" style="padding: 15px;">
-        <div style="display: flex; justify-content: space-between;"><h5>Experience</h5><button class="btn-secondary" style="padding: 5px 10px;" onclick="document.getElementById('exp-${id}').remove()">X</button></div>
-        <input type="text" class="exp-company mt-2" placeholder="Company / Role" value="${data.company || ''}">
-        <div style="display: flex; gap: 10px;" class="mt-2">
-            <input type="text" class="exp-start" placeholder="Start" value="${data.start || ''}">
-            <input type="text" class="exp-end" placeholder="End" value="${data.end || ''}">
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">TOTAL RESUMES CREATED</div>
+        <div class="kpi-value tabular">${s.total_resumes}</div>
+        <div class="kpi-sub">${s.active_resumes} active in workspace</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">OPTIMIZATION ACTIVITY</div>
+        <div class="kpi-value tabular">${s.optimizations_count}</div>
+        <div class="kpi-sub">${s.exports_count} exported files</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">AVERAGE ATS SCORE</div>
+        <div class="kpi-value tabular text-accent">${s.average_ats_score != null ? `${s.average_ats_score}%` : '—'}</div>
+        <div class="kpi-sub">${s.analyses_count ? `Across ${s.analyses_count} real scan(s)` : 'Run an ATS scan to score'}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">RESUME COMPLETION</div>
+        <div class="kpi-value tabular">${s.average_completion_pct}%</div>
+        <div class="kpi-sub">Average section completeness</div>
+      </div>
+    </div>
+
+    <div class="panel mb-6" style="padding:18px 20px;">
+      <div class="flex items-center justify-between" style="flex-wrap:wrap;gap:12px;">
+        <strong class="text-sm">Quick Actions</strong>
+        <div class="flex gap-2" style="flex-wrap:wrap;">
+          <button type="button" class="btn btn-primary btn-sm magnetic" id="qa-new-resume">+ New Resume</button>
+          <button type="button" class="btn btn-outline btn-sm" id="qa-open-builder">Open Builder</button>
+          <button type="button" class="btn btn-outline btn-sm" id="qa-open-ats">Run ATS Audit</button>
+          <button type="button" class="btn btn-outline btn-sm" id="qa-open-matcher">Match Job Description</button>
         </div>
-        <textarea class="exp-desc mt-2" rows="3" placeholder="Description / Responsibilities">${data.description || ''}</textarea>
-    </div>`;
-    document.getElementById('experience-container').insertAdjacentHTML('beforeend', html);
-}
+      </div>
+    </div>
 
-function addProject(data = {}) {
-    const id = Date.now();
-    const html = `
-    <div class="dynamic-item glass-panel mt-2" id="proj-${id}" style="padding: 15px;">
-        <div style="display: flex; justify-content: space-between;"><h5>Project</h5><button class="btn-secondary" style="padding: 5px 10px;" onclick="document.getElementById('proj-${id}').remove()">X</button></div>
-        <input type="text" class="proj-name mt-2" placeholder="Project Name" value="${data.name || ''}">
-        <textarea class="proj-desc mt-2" rows="2" placeholder="Project Description">${data.description || ''}</textarea>
-    </div>`;
-    document.getElementById('projects-container').insertAdjacentHTML('beforeend', html);
-}
-
-function addTechSkill(data = {}) {
-    const id = Date.now();
-    const html = `
-    <div class="dynamic-item glass-panel mt-2" id="skill-${id}" style="padding: 15px;">
-        <div style="display: flex; justify-content: space-between;"><h5>Skill Category</h5><button class="btn-secondary" style="padding: 5px 10px;" onclick="document.getElementById('skill-${id}').remove()">X</button></div>
-        <div class="grid-2-col mt-2">
-            <input type="text" class="skill-type" placeholder="Category" value="${data.type || ''}">
-            <input type="text" class="skill-list" placeholder="Skills (Comma separated)" value="${data.skills || ''}">
+    <div class="grid-2">
+      <div class="panel" style="padding:20px;">
+        <div class="flex justify-between items-center mb-3">
+          <h3 class="font-display" style="font-size:1.5rem;">Recent Documents</h3>
+          <button type="button" class="btn btn-ghost btn-sm" id="ov-all-resumes">View All</button>
         </div>
-    </div>`;
-    document.getElementById('tech-skills-container').insertAdjacentHTML('beforeend', html);
+        ${
+          recentDocs.length
+            ? recentDocs
+                .map(
+                  (r) => `
+                <div class="entry-card flex justify-between items-center gap-2">
+                  <div>
+                    <strong class="text-sm">${escapeHtml(r.title)}</strong>
+                    <div class="text-xs text-muted mt-1">
+                      ${escapeHtml(r.template)} · ${r.completion_pct}% complete · Updated ${new Date(r.updated_at).toLocaleDateString()}
+                    </div>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    ${r.last_ats_score != null ? `<span class="badge badge-accent tabular">${r.last_ats_score}%</span>` : ''}
+                    <button type="button" class="btn btn-outline btn-sm" data-open-rid="${r.id}">Edit</button>
+                  </div>
+                </div>
+              `
+                )
+                .join('')
+            : '<p class="text-sm text-muted">No documents yet. Create one above to get started.</p>'
+        }
+      </div>
+
+      <div class="panel" style="padding:20px;">
+        <h3 class="font-display mb-3" style="font-size:1.5rem;">Usage &amp; Activity Trend</h3>
+        ${
+          trend.length
+            ? renderActivityBars(trend)
+            : '<div class="panel-subtle" style="padding:24px;text-align:center;"><p class="text-sm text-muted">No workspace activity recorded yet. Editing, scanning, or exporting resumes will appear here.</p></div>'
+        }
+      </div>
+    </div>
+
+    <div class="grid-2 mt-4">
+      <div class="panel" style="padding:20px;">
+        <h3 class="font-display mb-3" style="font-size:1.5rem;">Recent AI Recommendations</h3>
+        ${
+          recs.length
+            ? `<ul style="padding-left:18px;display:flex;flex-direction:column;gap:8px;" class="text-sm text-secondary">${recs
+                .map((r) => `<li>${escapeHtml(r)}</li>`)
+                .join('')}</ul>`
+            : '<p class="text-sm text-muted">Run an ATS Analysis or AI Optimization to generate recommendations tailored to your resume.</p>'
+        }
+      </div>
+
+      <div class="panel" style="padding:20px;">
+        <h3 class="font-display mb-3" style="font-size:1.5rem;">Recent Resume Activity</h3>
+        ${
+          recentEvents.length
+            ? `<div style="display:flex;flex-direction:column;gap:8px;">${recentEvents
+                .slice(0, 6)
+                .map(
+                  (ev) => `
+                  <div class="flex justify-between items-center text-xs" style="padding:6px 0;border-bottom:1px solid var(--border);">
+                    <span><strong>${escapeHtml(ev.event_type.replace(/_/g, ' '))}</strong>${ev.score != null ? ` · Score ${ev.score}%` : ''}</span>
+                    <span class="text-muted">${new Date(ev.created_at).toLocaleString()}</span>
+                  </div>
+                `
+                )
+                .join('')}</div>`
+            : '<p class="text-sm text-muted">No recent events.</p>'
+        }
+      </div>
+    </div>
+  `;
+
+  root.querySelector('#ov-create-first')?.addEventListener('click', () => createBlankAndOpen());
+  root.querySelector('#qa-new-resume')?.addEventListener('click', () => createBlankAndOpen());
+  root.querySelector('#qa-open-builder')?.addEventListener('click', () => navigateTo('builder'));
+  root.querySelector('#qa-open-ats')?.addEventListener('click', () => navigateTo('ats'));
+  root.querySelector('#qa-open-matcher')?.addEventListener('click', () => navigateTo('matcher'));
+  root.querySelector('#ov-all-resumes')?.addEventListener('click', () => navigateTo('resumes'));
+
+  root.querySelectorAll('[data-open-rid]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.activeResumeId = btn.dataset.openRid;
+      navigateTo('builder');
+    });
+  });
+
+  root.querySelector('#ov-import-pdf')?.addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (file) importPdfIntoNewResume(file, root.querySelector('#ov-stage-host'));
+  });
 }
 
-function gatherFormData() {
-    const getVals = (containerId, selectors, keys) => {
-        return Array.from(document.getElementById(containerId).children).map(item => {
-            let obj = {};
-            selectors.forEach((sel, i) => obj[keys[i]] = item.querySelector(sel).value);
-            return obj;
-        });
+function renderActivityBars(trend) {
+  const maxVal = Math.max(1, ...trend.map((t) => t.count));
+  return `
+    <div style="display:flex;align-items:flex-end;gap:8px;height:140px;padding-top:16px;border-bottom:1px solid var(--border);">
+      ${trend
+        .map((t) => {
+          const pct = Math.max(10, Math.round((t.count / maxVal) * 100));
+          return `
+            <div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;" title="${t.date}: ${t.count} actions">
+              <span class="text-xs tabular text-muted">${t.count}</span>
+              <div style="width:100%;max-width:28px;height:${pct}px;background:var(--accent);border-radius:2px 2px 0 0;"></div>
+              <span class="text-xs text-muted" style="font-size:0.65rem;">${t.date.slice(5)}</span>
+            </div>
+          `;
+        })
+        .join('')}
+    </div>
+  `;
+}
+
+async function createBlankAndOpen(templateOverride = null) {
+  try {
+    const tpl = templateOverride || state.user?.preferences?.default_template || 'classic';
+    const res = await api.createResume({
+      title: `Resume ${state.resumes.length + 1}`,
+      template: tpl,
+      data: createEmptyResumeData(),
+    });
+    await refreshResumes();
+    state.activeResumeId = res.resume.id;
+    navigateTo('builder');
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
+async function startResumeWithTemplate(templateId) {
+  const active = getActiveResume();
+  if (active) {
+    await api.updateResume(active.id, { template: templateId });
+    await refreshResumes();
+    state.activeResumeId = active.id;
+    navigateTo('builder');
+  } else {
+    await createBlankAndOpen(templateId);
+  }
+}
+
+async function importPdfIntoNewResume(file, stageHost) {
+  const fd = new FormData();
+  fd.append('file', file);
+  const res = await runStagedTask(stageHost, {
+    title: 'Importing Resume PDF',
+    stages: ['Reading your document', 'Extracting experience and education', 'Organizing resume sections'],
+    taskFn: (signal) => api.parsePDF(fd, signal),
+  });
+  if (!res?.data) return;
+  const created = await api.createResume({
+    title: res.data.name ? `${res.data.name} Resume` : file.name.replace(/\.pdf$/i, ''),
+    template: state.user?.preferences?.default_template || 'classic',
+    data: res.data,
+  });
+  await refreshResumes();
+  await refreshNotifications();
+  state.activeResumeId = created.resume.id;
+  showToast('PDF imported into a new resume.');
+  navigateTo('builder');
+}
+
+/* ==========================================================================
+   2. MY RESUMES VIEW (Search, Filter, Rename, Duplicate, Archive, Delete)
+   ========================================================================== */
+function renderMyResumesView() {
+  const root = document.getElementById('view-resumes');
+  const q = state.resumeSearch.trim().toLowerCase();
+
+  let list = [...state.resumes];
+  if (state.resumeFilter !== 'all') {
+    list = list.filter((r) => r.status === state.resumeFilter);
+  }
+  if (q) {
+    list = list.filter(
+      (r) =>
+        r.title.toLowerCase().includes(q) ||
+        (r.data?.name || '').toLowerCase().includes(q) ||
+        (r.data?.headline || '').toLowerCase().includes(q)
+    );
+  }
+  if (state.resumeSort === 'title') list.sort((a, b) => a.title.localeCompare(b.title));
+  else if (state.resumeSort === 'ats') list.sort((a, b) => (b.last_ats_score ?? -1) - (a.last_ats_score ?? -1));
+
+  root.innerHTML = `
+    <div class="flex items-center justify-between mb-4" style="flex-wrap:wrap;gap:12px;">
+      <div>
+        <span class="section-index">DOCUMENT REPOSITORY</span>
+        <h2 class="font-display" style="font-size:2.4rem;">My Resumes</h2>
+      </div>
+      <div class="flex gap-2" style="flex-wrap:wrap;">
+        <label class="btn btn-outline btn-sm" style="cursor:pointer;">
+          Import PDF
+          <input type="file" id="resumes-import-pdf" accept=".pdf" class="sr-only">
+        </label>
+        <button type="button" class="btn btn-primary btn-sm magnetic" id="resumes-new-btn">+ New Resume</button>
+      </div>
+    </div>
+
+    <div id="resumes-stage-host"></div>
+
+    <div class="panel mb-4" style="padding:14px 16px;">
+      <div class="flex items-center justify-between gap-3" style="flex-wrap:wrap;">
+        <div class="flex gap-2">
+          <button type="button" class="btn ${state.resumeFilter === 'all' ? 'btn-ink' : 'btn-outline'} btn-sm" data-r-filter="all">All</button>
+          <button type="button" class="btn ${state.resumeFilter === 'active' ? 'btn-ink' : 'btn-outline'} btn-sm" data-r-filter="active">Active</button>
+          <button type="button" class="btn ${state.resumeFilter === 'archived' ? 'btn-ink' : 'btn-outline'} btn-sm" data-r-filter="archived">Archived</button>
+        </div>
+        <div class="flex items-center gap-2">
+          <input id="resumes-search-inp" class="input" style="width:200px;padding:7px 10px;" type="search" placeholder="Filter by title or role..." value="${escapeHtml(state.resumeSearch)}">
+          <select id="resumes-sort-sel" class="select" style="width:auto;padding:7px 10px;">
+            <option value="updated" ${state.resumeSort === 'updated' ? 'selected' : ''}>Last Edited</option>
+            <option value="title" ${state.resumeSort === 'title' ? 'selected' : ''}>Title A–Z</option>
+            <option value="ats" ${state.resumeSort === 'ats' ? 'selected' : ''}>Highest ATS Score</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    ${
+      list.length
+        ? `<div class="grid-2">${list
+            .map(
+              (r) => `
+            <article class="panel" style="padding:20px;display:flex;flex-direction:column;justify-content:space-between;gap:14px;">
+              <div>
+                <div class="flex items-center justify-between gap-2">
+                  <strong style="font-size:1.05rem;">${escapeHtml(r.title)}</strong>
+                  <div class="flex gap-2">
+                    <span class="badge">${escapeHtml(r.template)}</span>
+                    ${r.status === 'archived' ? '<span class="badge badge-accent">Archived</span>' : ''}
+                  </div>
+                </div>
+                <p class="text-xs text-muted mt-2">
+                  Last edited ${new Date(r.updated_at).toLocaleString()} · ${r.completion_pct}% complete
+                  ${r.last_ats_score != null ? ` · ATS ${r.last_ats_score}%` : ''}
+                </p>
+              </div>
+              <div class="flex gap-2" style="flex-wrap:wrap;">
+                <button type="button" class="btn btn-primary btn-sm" data-r-open="${r.id}">Open Builder</button>
+                <button type="button" class="btn btn-outline btn-sm" data-r-rename="${r.id}">Rename</button>
+                <button type="button" class="btn btn-outline btn-sm" data-r-dup="${r.id}">Duplicate</button>
+                <button type="button" class="btn btn-outline btn-sm" data-r-archive="${r.id}:${r.status}">${r.status === 'archived' ? 'Restore' : 'Archive'}</button>
+                <button type="button" class="btn btn-danger-outline btn-sm" data-r-del="${r.id}">Delete</button>
+              </div>
+            </article>
+          `
+            )
+            .join('')}</div>`
+        : `<div class="panel-subtle" style="padding:36px;text-align:center;">
+             <p class="text-sm text-muted">No matching resumes found.</p>
+           </div>`
+    }
+  `;
+
+  root.querySelector('#resumes-new-btn').addEventListener('click', () => createBlankAndOpen());
+  root.querySelector('#resumes-import-pdf').addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (file) importPdfIntoNewResume(file, root.querySelector('#resumes-stage-host')).catch(() => {});
+  });
+
+  root.querySelectorAll('[data-r-filter]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.resumeFilter = btn.dataset.rFilter;
+      renderMyResumesView();
+    });
+  });
+
+  root.querySelector('#resumes-search-inp').addEventListener('input', (e) => {
+    state.resumeSearch = e.target.value;
+    renderMyResumesView();
+  });
+
+  root.querySelector('#resumes-sort-sel').addEventListener('change', (e) => {
+    state.resumeSort = e.target.value;
+    renderMyResumesView();
+  });
+
+  root.querySelectorAll('[data-r-open]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.activeResumeId = btn.dataset.rOpen;
+      navigateTo('builder');
+    });
+  });
+
+  root.querySelectorAll('[data-r-rename]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = state.resumes.find((r) => r.id === btn.dataset.rRename);
+      if (!target) return;
+      openModal({
+        title: 'Rename Resume',
+        bodyHtml: `<div class="field"><label>Resume Title</label><input id="rename-inp" class="input" value="${escapeHtml(target.title)}"></div>`,
+        confirmLabel: 'Save Title',
+        onConfirm: async (modal) => {
+          const val = modal.querySelector('#rename-inp').value.trim();
+          if (!val) return false;
+          await api.updateResume(target.id, { title: val });
+          await refreshResumes();
+          renderMyResumesView();
+          showToast('Resume renamed.');
+          return true;
+        },
+      });
+    });
+  });
+
+  root.querySelectorAll('[data-r-dup]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      await api.duplicateResume(btn.dataset.rDup);
+      await refreshResumes();
+      renderMyResumesView();
+      showToast('Resume duplicated.');
+    });
+  });
+
+  root.querySelectorAll('[data-r-archive]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const [id, status] = btn.dataset.rArchive.split(':');
+      const next = status === 'archived' ? 'active' : 'archived';
+      await api.updateResume(id, { status: next });
+      await refreshResumes();
+      renderMyResumesView();
+      showToast(next === 'archived' ? 'Resume archived.' : 'Resume restored.');
+    });
+  });
+
+  root.querySelectorAll('[data-r-del]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = state.resumes.find((r) => r.id === btn.dataset.rDel);
+      openModal({
+        title: 'Delete Resume Permanently',
+        bodyHtml: `<p class="text-sm text-secondary">Are you sure you want to permanently delete <strong>${escapeHtml(target?.title || 'this resume')}</strong> and its version history? This cannot be undone.</p>`,
+        confirmLabel: 'Delete Resume',
+        danger: true,
+        onConfirm: async () => {
+          await api.deleteResume(btn.dataset.rDel);
+          await refreshResumes();
+          renderMyResumesView();
+          showToast('Resume deleted.');
+          return true;
+        },
+      });
+    });
+  });
+}
+
+/* ==========================================================================
+   3. RESUME BUILDER VIEW
+   ========================================================================== */
+async function renderBuilderView() {
+  const root = document.getElementById('view-builder');
+  if (!state.builderCtrl) {
+    state.builderCtrl = new ResumeBuilderController(root, {
+      onResumesChanged: async () => {
+        await refreshResumes();
+        await refreshNotifications();
+        if (state.builderCtrl?.activeResume) {
+          state.activeResumeId = state.builderCtrl.activeResume.id;
+        }
+      },
+      onNavigate: (tab) => navigateTo(tab),
+    });
+  }
+
+  let active = getActiveResume();
+  if (!active) {
+    const created = await api.createResume({
+      title: 'Primary Resume',
+      template: state.user?.preferences?.default_template || 'classic',
+      data: createEmptyResumeData(),
+    });
+    await refreshResumes();
+    active = created.resume;
+    state.activeResumeId = active.id;
+  }
+
+  await state.builderCtrl.loadResume(active);
+}
+
+/* ==========================================================================
+   4. RESUME TEMPLATES GALLERY
+   ========================================================================== */
+function renderTemplatesGalleryView() {
+  const root = document.getElementById('view-templates');
+  const active = getActiveResume();
+
+  root.innerHTML = `
+    <div class="mb-4">
+      <span class="section-index">TEMPLATE GALLERY</span>
+      <h2 class="font-display" style="font-size:2.4rem;">ATS-Conscious Resume Templates</h2>
+      <p class="text-secondary text-sm">Switch templates without losing any content. Each template exports cleanly to LaTeX PDF and DOCX.</p>
+    </div>
+
+    <div class="template-grid">
+      ${RESUME_TEMPLATES.map(
+        (tpl) => `
+        <article class="template-showcase-card">
+          <div class="template-thumb">${renderTemplateThumbnail(tpl.id)}</div>
+          <div class="template-card-body" style="flex-direction:column;align-items:stretch;">
+            <div class="flex items-center justify-between">
+              <strong>${escapeHtml(tpl.name)}</strong>
+              <span class="badge ${active?.template === tpl.id ? 'badge-accent' : ''}">${active?.template === tpl.id ? 'Active' : escapeHtml(tpl.tag)}</span>
+            </div>
+            <p class="text-xs text-muted">${escapeHtml(tpl.description)}</p>
+            <div class="flex gap-2 mt-2">
+              ${
+                active
+                  ? `<button type="button" class="btn btn-primary btn-sm w-full" data-tpl-apply="${tpl.id}">Apply to Active</button>`
+                  : ''
+              }
+              <button type="button" class="btn btn-outline btn-sm w-full" data-tpl-new="${tpl.id}">Start New</button>
+            </div>
+          </div>
+        </article>
+      `
+      ).join('')}
+    </div>
+  `;
+
+  root.querySelectorAll('[data-tpl-apply]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      await startResumeWithTemplate(btn.dataset.tplApply);
+      showToast(`Applied ${btn.dataset.tplApply} template.`);
+    });
+  });
+
+  root.querySelectorAll('[data-tpl-new]').forEach((btn) => {
+    btn.addEventListener('click', () => createBlankAndOpen(btn.dataset.tplNew));
+  });
+}
+
+/* ==========================================================================
+   5. SETTINGS VIEW (Profile, Password, Preferences, Diagnostics, Deletion)
+   ========================================================================== */
+async function renderSettingsView() {
+  const root = document.getElementById('view-settings');
+  const u = state.user;
+  const prefs = u.preferences || {};
+  const np = u.notification_preferences || {};
+
+  root.innerHTML = `
+    <div class="mb-4">
+      <span class="section-index">ACCOUNT &amp; WORKSPACE</span>
+      <h2 class="font-display" style="font-size:2.4rem;">Settings</h2>
+    </div>
+
+    <div class="grid-2">
+      <div class="panel" style="padding:22px;">
+        <h3 class="font-display mb-3" style="font-size:1.5rem;">Profile Information</h3>
+        <form id="set-profile-form" class="flex" style="flex-direction:column;gap:12px;">
+          <div class="flex items-center gap-3">
+            <div class="avatar-circle" style="width:52px;height:52px;font-size:1.3rem;" id="set-avatar-preview">
+              ${u.avatar_url ? `<img src="${escapeHtml(u.avatar_url)}" alt="Avatar">` : escapeHtml((u.name || 'R').charAt(0).toUpperCase())}
+            </div>
+            <label class="btn btn-outline btn-sm" style="cursor:pointer;">
+              Upload Picture
+              <input type="file" id="set-avatar-file" accept="image/png,image/jpeg,image/webp" class="sr-only">
+            </label>
+          </div>
+          <div class="field"><label>Full Name</label><input id="set-name" class="input" value="${escapeHtml(u.name)}" required></div>
+          <div class="field"><label>Email</label><input id="set-email" class="input" type="email" value="${escapeHtml(u.email)}" required></div>
+          ${
+            u.is_guest
+              ? `<div class="field"><label>Set Password (Required if upgrading guest email)</label><input id="set-upgrade-pw" class="input" type="password" placeholder="Min 8 characters"></div>`
+              : ''
+          }
+          <button type="submit" class="btn btn-primary btn-sm" style="align-self:flex-start;">Save Profile</button>
+        </form>
+
+        <h3 class="font-display mt-6 mb-3" style="font-size:1.5rem;">Password Management</h3>
+        <form id="set-pw-form" class="flex" style="flex-direction:column;gap:10px;">
+          ${u.is_guest ? '' : '<div class="field"><label>Current Password</label><input id="set-cur-pw" class="input" type="password" required></div>'}
+          <div class="field"><label>New Password (8+ characters)</label><input id="set-new-pw" class="input" type="password" required minlength="8"></div>
+          <button type="submit" class="btn btn-outline btn-sm" style="align-self:flex-start;">Update Password</button>
+        </form>
+      </div>
+
+      <div class="panel" style="padding:22px;">
+        <h3 class="font-display mb-3" style="font-size:1.5rem;">Workspace &amp; Notification Preferences</h3>
+        <div class="flex" style="flex-direction:column;gap:12px;">
+          <div class="field">
+            <label>Default Resume Template</label>
+            <select id="pref-tpl" class="select">
+              ${RESUME_TEMPLATES.map((t) => `<option value="${t.id}" ${prefs.default_template === t.id ? 'selected' : ''}>${t.name}</option>`).join('')}
+            </select>
+          </div>
+          <div class="field">
+            <label>Studio Appearance</label>
+            <select id="pref-theme" class="select">
+              <option value="light" ${prefs.theme !== 'dark' ? 'selected' : ''}>Light Career Studio (#FFFFFF)</option>
+              <option value="dark" ${prefs.theme === 'dark' ? 'selected' : ''}>Dark Precision (#0A0A0A)</option>
+            </select>
+          </div>
+          <label class="flex items-center gap-2 text-sm"><input type="checkbox" id="pref-reduced-motion" ${prefs.reduced_motion ? 'checked' : ''}> Reduce interface motion</label>
+          <hr style="border:none;border-top:1px solid var(--border);">
+          <label class="flex items-center gap-2 text-sm"><input type="checkbox" id="np-gen" ${np.resume_generated !== false ? 'checked' : ''}> Notify when PDF / DOCX export completes</label>
+          <label class="flex items-center gap-2 text-sm"><input type="checkbox" id="np-ai" ${np.ai_analysis_complete !== false ? 'checked' : ''}> Notify when AI analysis or optimization finishes</label>
+          <label class="flex items-center gap-2 text-sm"><input type="checkbox" id="np-fail" ${np.operation_failures !== false ? 'checked' : ''}> Notify on operation failures</label>
+          <button type="button" id="btn-save-prefs" class="btn btn-primary btn-sm" style="align-self:flex-start;">Save Preferences</button>
+        </div>
+
+        <h3 class="font-display mt-6 mb-2" style="font-size:1.5rem;">Backend &amp; AI Service Diagnostics</h3>
+        <div id="set-diagnostics" class="panel-subtle" style="padding:12px;">Checking live backend and Groq status...</div>
+
+        <h3 class="font-display mt-6 mb-2" style="font-size:1.5rem;">Privacy &amp; Data Control</h3>
+        <div class="flex gap-2" style="flex-wrap:wrap;">
+          <button type="button" id="btn-export-account" class="btn btn-outline btn-sm">Export All Data (JSON)</button>
+          <button type="button" id="btn-delete-account" class="btn btn-danger-outline btn-sm">Delete Account</button>
+        </div>
+      </div>
+    </div>
+  `;
+
+  let pendingAvatar = u.avatar_url || '';
+  root.querySelector('#set-avatar-file').addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 450 * 1024) {
+      showToast('Profile image must be under 450 KB.', 'error');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      pendingAvatar = String(reader.result || '');
+      root.querySelector('#set-avatar-preview').innerHTML = `<img src="${escapeHtml(pendingAvatar)}" alt="Preview">`;
     };
+    reader.readAsDataURL(file);
+  });
 
-    return {
-        name: document.getElementById('maker-name').value,
-        email: document.getElementById('maker-email').value,
-        phone: document.getElementById('maker-phone').value,
-        linkedin: document.getElementById('maker-linkedin').value,
-        summary: document.getElementById('maker-summary').value,
-        education: getVals('education-container', ['.edu-uni', '.edu-degree', '.edu-city', '.edu-country', '.edu-grades', '.edu-start', '.edu-end'], ['university', 'degree', 'city', 'country', 'grades', 'start', 'end']),
-        experience: getVals('experience-container', ['.exp-company', '.exp-desc', '.exp-start', '.exp-end'], ['company', 'description', 'start', 'end']),
-        projects: getVals('projects-container', ['.proj-name', '.proj-desc'], ['name', 'description']),
-        tech_skills: getVals('tech-skills-container', ['.skill-type', '.skill-list'], ['type', 'skills']),
-        soft_skills: document.getElementById('maker-soft-skills').value ? document.getElementById('maker-soft-skills').value.split(',').map(s=>s.trim()) : [],
-        template: window.selectedTemplate || 'classic'
-    };
-}
-
-// THE DOWNLOAD FIXES ARE HERE
-function triggerDownload(url, filename) {
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = filename;
-    document.body.appendChild(link); // Fixes the browser block
-    link.click();
-    document.body.removeChild(link); // Cleans up the invisible link
-}
-
-function bindMakerEvents() {
-    const makerUpload = document.getElementById('maker-upload');
-    const btnExportMaker = document.getElementById('btn-export-maker');
-
-    if (makerUpload) {
-        makerUpload.addEventListener('change', async (e) => {
-            if (!e.target.files[0]) return;
-            const formData = new FormData(); formData.append('file', e.target.files[0]);
-            try {
-                const response = await parsePDF(formData);
-                const data = response.data;
-                
-                document.getElementById('maker-name').value = data.name || "";
-                document.getElementById('maker-email').value = data.email || "";
-                document.getElementById('maker-phone').value = data.phone || "";
-                document.getElementById('maker-linkedin').value = data.linkedin || "";
-                document.getElementById('maker-summary').value = data.summary || "";
-                document.getElementById('maker-soft-skills').value = (data.soft_skills || []).join(", ");
-
-                document.getElementById('education-container').innerHTML = '';
-                (data.education || []).forEach(edu => addEducation(edu));
-                
-                document.getElementById('experience-container').innerHTML = '';
-                (data.experience || []).forEach(exp => addExperience(exp));
-
-                document.getElementById('projects-container').innerHTML = '';
-                (data.projects || []).forEach(proj => addProject(proj));
-
-                document.getElementById('tech-skills-container').innerHTML = '';
-                (data.tech_skills || []).forEach(skill => addTechSkill(skill));
-            } catch (error) { alert("Parsing Error: " + error.message); }
-        });
+  root.querySelector('#set-profile-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const res = await api.updateProfile({
+        name: root.querySelector('#set-name').value.trim(),
+        email: root.querySelector('#set-email').value.trim(),
+        avatar_url: pendingAvatar,
+        password: root.querySelector('#set-upgrade-pw')?.value || '',
+      });
+      state.user = res.user;
+      updateSidebarUserUI();
+      showToast('Profile updated.');
+    } catch (err) {
+      showToast(err.message, 'error');
     }
+  });
 
-    if (btnExportMaker) {
-        btnExportMaker.addEventListener('click', async () => {
-            const payload = gatherFormData();
-            const btnOriginal = btnExportMaker.innerHTML;
-            btnExportMaker.innerHTML = "Generating PDF...";
-            try {
-                const response = await generatePDF(payload);
-                if (response.download_url) triggerDownload(response.download_url, 'ReZoom_Resume.pdf');
-            } catch (error) { alert("Generation Error: " + error.message); }
-            finally { btnExportMaker.innerHTML = btnOriginal; }
-        });
+  root.querySelector('#set-pw-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      await api.changePassword({
+        current_password: root.querySelector('#set-cur-pw')?.value || '',
+        new_password: root.querySelector('#set-new-pw').value,
+      });
+      root.querySelector('#set-pw-form').reset();
+      showToast('Password updated.');
+    } catch (err) {
+      showToast(err.message, 'error');
     }
-}
+  });
 
-function bindOptimizerEvents() {
-    const btnOptimize = document.getElementById('btn-optimize');
-    if(btnOptimize) {
-        btnOptimize.addEventListener('click', async () => {
-            const fileInput = document.getElementById('match-upload').files[0];
-            const jobDesc = document.getElementById('match-job-desc').value;
-            if (!fileInput) return alert("Upload a PDF");
-            
-            const btnOriginal = btnOptimize.innerHTML;
-            btnOptimize.innerHTML = "Optimizing...";
-            
-            const formData = new FormData(); formData.append('file', fileInput);
-            try {
-                const parseRes = await parsePDF(formData);
-                const optRes = await optimizeResume({ parsed_resume: parseRes.data, job_description: jobDesc });
-                
-                let finalPayload = parseRes.data;
-                // Strict mapping so arrays don't get erased
-                finalPayload.experience = optRes.data.experience || finalPayload.experience;
-                finalPayload.tech_skills = optRes.data.tech_skills || finalPayload.tech_skills;
-                finalPayload.soft_skills = optRes.data.soft_skills || finalPayload.soft_skills;
-                finalPayload.template = 'classic'; 
-                
-                const genRes = await generatePDF(finalPayload);
-                document.getElementById('match-results').classList.remove('hidden');
-                document.getElementById('btn-export-match').onclick = () => {
-                    triggerDownload(genRes.download_url, 'Optimized_Resume.pdf');
-                };
-            } catch(error) { alert(error.message); }
-            finally { btnOptimize.innerHTML = btnOriginal; }
-        });
+  root.querySelector('#btn-save-prefs').addEventListener('click', async () => {
+    try {
+      const res = await api.updatePreferences({
+        preferences: {
+          default_template: root.querySelector('#pref-tpl').value,
+          theme: root.querySelector('#pref-theme').value,
+          reduced_motion: root.querySelector('#pref-reduced-motion').checked,
+        },
+        notification_preferences: {
+          resume_generated: root.querySelector('#np-gen').checked,
+          ai_analysis_complete: root.querySelector('#np-ai').checked,
+          operation_failures: root.querySelector('#np-fail').checked,
+        },
+      });
+      state.user = res.user;
+      applyUserPreferences(res.user);
+      showToast('Preferences saved.');
+    } catch (err) {
+      showToast(err.message, 'error');
     }
-}
+  });
 
-function bindAnalyzerEvents() {
-    const btnCheckScore = document.getElementById('btn-check-score');
-    if(btnCheckScore) {
-        btnCheckScore.addEventListener('click', async () => {
-            const fileInput = document.getElementById('score-upload').files[0];
-            const jobDesc = document.getElementById('score-job-desc').value;
-            if (!fileInput) return alert("Upload a PDF");
+  // Live Diagnostics
+  try {
+    const [h, ai] = await Promise.all([api.health(), api.aiHealth(true).catch((e) => e.details || { available: false, message: e.message })]);
+    root.querySelector('#set-diagnostics').innerHTML = `
+      <div class="text-xs flex" style="flex-direction:column;gap:4px;">
+        <div><strong>Backend:</strong> ${escapeHtml(h.status)} · Database ${h.checks.database ? 'OK' : 'ERR'} · LaTeX ${h.checks.pdflatex ? 'Available' : 'Fallback Mode'}</div>
+        <div><strong>AI Service:</strong> ${escapeHtml(ai.status || 'unknown')} · Model <code>${escapeHtml(ai.model || h.ai_model)}</code>${ai.latency_ms ? ` (${ai.latency_ms}ms)` : ''}</div>
+        <div class="text-muted">${escapeHtml(ai.message || '')}</div>
+      </div>
+    `;
+  } catch (err) {
+    root.querySelector('#set-diagnostics').innerHTML = `<span class="text-xs text-accent">${escapeHtml(err.message)}</span>`;
+  }
 
-            const btnOriginal = btnCheckScore.innerHTML;
-            btnCheckScore.innerHTML = "Analyzing...";
+  root.querySelector('#btn-export-account').addEventListener('click', async () => {
+    const dump = await api.exportAccountData();
+    const blob = new Blob([JSON.stringify(dump, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'rezoom_account_export.json';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  });
 
-            const formData = new FormData(); formData.append('file', fileInput);
-            try {
-                const parseData = await parsePDF(formData);
-                const matchData = await analyzeMatch(JSON.stringify(parseData.data), jobDesc, fileInput.name);
-                
-                document.getElementById('live-score').innerText = `${matchData.score || 0}%`;
-                
-                const missingKws = matchData.missing_keywords || [];
-                document.getElementById('live-missing').innerHTML = missingKws.length > 0 
-                    ? missingKws.map(kw => `<li>${kw}</li>`).join('') 
-                    : `<li>No critical keywords missing!</li>`;
-                
-                const violations = matchData.rule_violations || [];
-                document.getElementById('live-violations').innerHTML = violations.length > 0
-                    ? violations.map(rule => `<li>${rule}</li>`).join('')
-                    : "<span class='text-green-500'>No critical violations found.</span>";
-                    
-            } catch(error) { alert("Analysis Error: " + error.message); }
-            finally { btnCheckScore.innerHTML = btnOriginal; }
-        });
-    }
+  root.querySelector('#btn-delete-account').addEventListener('click', () => {
+    openModal({
+      title: 'Delete Account Permanently',
+      bodyHtml: `
+        <p class="text-sm text-secondary mb-3">This permanently deletes your profile, all resumes, version snapshots, analytics, and notifications.</p>
+        <div class="field"><label>Type <strong>DELETE</strong> to confirm</label><input id="del-confirm-inp" class="input" placeholder="DELETE"></div>
+      `,
+      confirmLabel: 'Permanently Delete',
+      danger: true,
+      onConfirm: async (modal) => {
+        if (modal.querySelector('#del-confirm-inp').value.trim() !== 'DELETE') {
+          showToast('Type DELETE exactly to confirm.', 'error');
+          return false;
+        }
+        await api.deleteAccount();
+        setAuthToken('');
+        state.user = null;
+        showAuthGate('signin');
+        showToast('Account deleted.');
+        return true;
+      },
+    });
+  });
 }

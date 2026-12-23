@@ -1,188 +1,167 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ReZoom AI | Dashboard</title>
-    <script src="https://unpkg.com/lucide@latest"></script>
-  <script type="module" crossorigin src="/assets/dashboard-rIWbFU-E.js"></script>
-  <link rel="stylesheet" crossorigin href="/assets/style-CGheG-jF.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ReZoom AI — Career Studio Workspace</title>
+  <script type="module" crossorigin src="/assets/dashboard-CRmO5ad6.js"></script>
+  <link rel="modulepreload" crossorigin href="/assets/templates-k6kHFyrp.js">
+  <link rel="stylesheet" crossorigin href="/assets/templates-DoxE43GD.css">
 </head>
-<body class="dark-mode" style="visibility: hidden;">
-    <div class="dashboard-layout">
-        <aside class="sidebar glass-panel">
-            <button class="nav-icon active" data-target="tab-maker" title="Smart Builder"><i data-lucide="layout-template"></i></button>
-            <button class="nav-icon" data-target="tab-match" title="Job Match"><i data-lucide="target"></i></button>
-            <button class="nav-icon" data-target="tab-score" title="ATS Analytics"><i data-lucide="sparkles"></i></button>
-            <div class="spacer"></div>
-            <button class="theme-toggle" id="theme-toggle"><i data-lucide="sun" id="theme-icon"></i></button>
-        </aside>
-
-        <main class="center-panel glass-panel">
-            <div id="tab-maker" class="tab-content active">
-                <h2>Smart Builder</h2>
-                <p class="subtitle">Upload an existing resume to auto-fill, or build from scratch.</p>
-                <div class="upload-box" style="margin-bottom: 30px;">
-                    <input type="file" id="maker-upload" class="hidden-upload" accept=".pdf">
-                    <i data-lucide="file-up"></i>
-                    <p>Drag & drop PDF or click to auto-fill</p>
-                </div>
-                <div id="dynamic-form" class="fade-in">
-                    <h3>1. Personal Information</h3>
-                    <div class="grid-2-col form-group">
-                        <div><label>Full Name</label><input type="text" id="maker-name"></div>
-                        <div><label>Email</label><input type="text" id="maker-email"></div>
-                        <div><label>Phone Number</label><input type="text" id="maker-phone"></div>
-                        <div><label>LinkedIn URL</label><input type="text" id="maker-linkedin"></div>
-                    </div>
-                    <div class="form-group">
-                        <h3>2. Professional Summary</h3>
-                        <textarea id="maker-summary" rows="4" placeholder="AI will generate this if left blank and a PDF is parsed..."></textarea>
-                    </div>
-                    <div class="dynamic-section" id="section-education">
-                        <h3>3. Education</h3>
-                        <div id="education-container"></div>
-                        <button class="btn-secondary mt-2" id="add-edu-btn"><i data-lucide="plus"></i> Add Education</button>
-                    </div>
-                    <div class="dynamic-section mt-4" id="section-experience">
-                        <h3>4. Work Experience</h3>
-                        <div id="experience-container"></div>
-                        <button class="btn-secondary mt-2" id="add-exp-btn"><i data-lucide="plus"></i> Add Experience</button>
-                    </div>
-                    <div class="dynamic-section mt-4" id="section-projects">
-                        <h3>5. Projects</h3>
-                        <div id="projects-container"></div>
-                        <button class="btn-secondary mt-2" id="add-proj-btn"><i data-lucide="plus"></i> Add Project</button>
-                    </div>
-                    <div class="dynamic-section mt-4" id="section-tech-skills">
-                        <h3>6. Technical Skills</h3>
-                        <div id="tech-skills-container"></div>
-                        <button class="btn-secondary mt-2" id="add-skill-btn"><i data-lucide="plus"></i> Add Skill Category</button>
-                    </div>
-                    <div class="form-group mt-4">
-                        <h3>7. Soft Skills</h3>
-                        <input type="text" id="maker-soft-skills" placeholder="E.g., Leadership, Communication, Time Management (Comma separated)">
-                    </div>
-                    <div class="form-group mt-4">
-                        <h3>Select Template</h3>
-                        <div class="template-cards">
-                            <div class="template-card active" data-template="classic">
-                                <div class="temp-preview classic"></div><p>Classic LaTeX</p>
-                            </div>
-                            <div class="template-card" data-template="modern">
-                                <div class="temp-preview modern"></div><p>Modern Minimal</p>
-                            </div>
-                            <div class="template-card" data-template="elegant">
-                                <div class="temp-preview elegant"></div><p>Elegant Pro</p>
-                            </div>
-                        </div>
-                    </div>
-                    <button id="btn-export-maker" class="btn-primary mt-4"><i data-lucide="download"></i> Export PDF</button>
-                </div>
-            </div>
-
-            <div id="tab-match" class="tab-content">
-                <h2>Job Match & Optimizer</h2>
-                <p class="subtitle">Tailor your resume to a specific job description.</p>
-                <div class="form-group">
-                    <label>Upload Current Resume</label>
-                    <input type="file" id="match-upload" class="file-input custom-file-input" accept=".pdf">
-                </div>
-                <div class="form-group">
-                    <label>Target Job Description</label>
-                    <textarea id="match-job-desc" rows="6"></textarea>
-                </div>
-                <button id="btn-optimize" class="btn-primary w-100"><i data-lucide="wand-2"></i> Optimize Resume</button>
-                <div id="match-results" class="results-box mt-4 hidden fade-in">
-                    <h4>Optimization Complete!</h4>
-                    <p>Your experience and skills have been rewritten to match the JD. Exporting in Classic style.</p>
-                    <button id="btn-export-match" class="btn-primary mt-2"><i data-lucide="download"></i> Download Optimized PDF</button>
-                </div>
-            </div>
-
-            <div id="tab-score" class="tab-content">
-                <h2>Deep ATS Analysis</h2>
-                <p class="subtitle">Check your resume against ATS rules and keyword density.</p>
-                <div class="form-group">
-                    <label>Upload Resume to Score</label>
-                    <input type="file" id="score-upload" class="file-input custom-file-input" accept=".pdf">
-                </div>
-                <div class="form-group">
-                    <label>Target Job Description (Optional but recommended)</label>
-                    <textarea id="score-job-desc" rows="4"></textarea>
-                </div>
-                <button id="btn-check-score" class="btn-primary w-100"><i data-lucide="search"></i> Analyze Resume</button>
-            </div>
-        </main>
-
-        <aside id="analytics-panel" class="right-panel glass-panel hidden">
-            <h3>ATS Results</h3>
-            <div class="score-card">
-                <div class="score-circle"><span id="live-score">--</span></div>
-                <p>Match Score</p>
-            </div>
-            <div class="mt-4">
-                <h4 class="text-amber">Rule Violations (Critical)</h4>
-                <ul id="live-violations" class="keyword-list" style="color: #e74c3c;">
-                    <li>Upload a PDF to see rules broken.</li>
-                </ul>
-            </div>
-            <div class="mt-4">
-                <h4 class="text-amber">Missing Keywords</h4>
-                <ul id="live-missing" class="keyword-list">
-                    <li>Upload JD to analyze keywords.</li>
-                </ul>
-            </div>
-        </aside>
+<body>
+  <!-- AUTHENTICATION GATE -->
+  <section id="auth-gate" class="auth-screen hidden">
+    <div class="auth-showcase ambient-zone">
+      <div>
+        <a href="index.html" class="brand-mark" style="color:#FFFFFF;">
+          <span class="brand-square" aria-hidden="true"></span>
+          <span>REZOOM AI</span>
+        </a>
+        <div class="mt-6">
+          <span class="eyebrow" style="color:rgba(255,255,255,0.65);"><span class="eyebrow-dot"></span> CAREER STUDIO WORKSPACE</span>
+          <h1 class="font-display mt-3" style="font-size:clamp(2.8rem,4.5vw,4.2rem);line-height:0.95;color:#FFFFFF;">
+            PRECISION RESUMES.<br><span class="text-accent">HONEST AI.</span>
+          </h1>
+          <p class="mt-4 text-sm" style="color:rgba(255,255,255,0.72);max-width:420px;">
+            Manage multiple resumes, track version checkpoints, run truthful AI optimizations, and export LaTeX-compiled PDFs or DOCX files inside an isolated workspace.
+          </p>
+        </div>
+      </div>
+      <div class="text-xs" style="color:rgba(255,255,255,0.55);border-top:1px solid rgba(255,255,255,0.14);padding-top:16px;">
+        User-isolated SQLite workspace · Zero fabricated metrics · <a href="index.html" style="text-decoration:underline;color:#FFFFFF;">Back to Landing Page</a>
+      </div>
     </div>
-    <script>
-        function updateThemeUI() {
-            const themeIcon = document.getElementById('theme-icon');
-            if (!themeIcon) return;
 
-            const isLight = document.body.classList.contains('light-mode');
-            themeIcon.setAttribute('data-lucide', isLight ? 'moon' : 'sun');
-        }
+    <div class="auth-form-pane">
+      <div class="auth-card">
+        <div class="flex gap-2 mb-6" role="tablist">
+          <button type="button" class="btn btn-ink btn-sm w-full" data-auth-tab="signin">Sign In</button>
+          <button type="button" class="btn btn-outline btn-sm w-full" data-auth-tab="register">Create Account</button>
+          <button type="button" class="btn btn-outline btn-sm w-full" data-auth-tab="forgot">Reset</button>
+        </div>
 
-        function activateDefaultDashboardView() {
-            const makerTab = document.getElementById('tab-maker');
-            const makerNav = document.querySelector('.nav-icon[data-target="tab-maker"]');
+        <div id="auth-error-box" class="panel-subtle mb-4 hidden" style="padding:10px 14px;border-left:3px solid var(--accent);">
+          <p class="text-sm text-accent" id="auth-error-text"></p>
+        </div>
 
-            document.querySelectorAll('.tab-content').forEach(tab => {
-                tab.classList.remove('active');
-                tab.style.display = '';
-            });
+        <!-- Sign In Form -->
+        <form id="form-signin" class="flex" style="flex-direction:column;gap:14px;">
+          <h2 class="font-display" style="font-size:2rem;">Sign In to Studio</h2>
+          <div class="field"><label for="si-email">Email</label><input id="si-email" class="input" type="email" required autocomplete="email"></div>
+          <div class="field"><label for="si-password">Password</label><input id="si-password" class="input" type="password" required autocomplete="current-password"></div>
+          <button type="submit" class="btn btn-primary w-full magnetic">Sign In</button>
+        </form>
 
-            document.querySelectorAll('.nav-icon').forEach(icon => {
-                icon.classList.remove('active');
-            });
+        <!-- Register Form -->
+        <form id="form-register" class="flex hidden" style="flex-direction:column;gap:14px;">
+          <h2 class="font-display" style="font-size:2rem;">Create Your Account</h2>
+          <div class="field"><label for="reg-name">Full Name</label><input id="reg-name" class="input" type="text" required minlength="2"></div>
+          <div class="field"><label for="reg-email">Email</label><input id="reg-email" class="input" type="email" required autocomplete="email"></div>
+          <div class="field"><label for="reg-password">Password (8+ characters)</label><input id="reg-password" class="input" type="password" required minlength="8" autocomplete="new-password"></div>
+          <button type="submit" class="btn btn-primary w-full magnetic">Create Workspace</button>
+        </form>
 
-            if (makerTab) {
-                makerTab.classList.add('active');
-                makerTab.style.display = 'block';
-            }
+        <!-- Forgot / Reset Password Form -->
+        <div id="form-forgot" class="hidden">
+          <h2 class="font-display mb-2" style="font-size:2rem;">Password Reset</h2>
+          <form id="form-forgot-request" class="flex" style="flex-direction:column;gap:12px;">
+            <div class="field"><label for="fp-email">Account Email</label><input id="fp-email" class="input" type="email" required></div>
+            <button type="submit" class="btn btn-outline w-full">Request Reset Token</button>
+          </form>
+          <div id="fp-status-box" class="panel-subtle mt-3 hidden" style="padding:10px 12px;"></div>
+          <form id="form-reset-confirm" class="flex mt-4" style="flex-direction:column;gap:12px;border-top:1px solid var(--border);padding-top:14px;">
+            <div class="field"><label for="rp-token">Reset Token</label><input id="rp-token" class="input" type="text" required placeholder="Paste reset token"></div>
+            <div class="field"><label for="rp-password">New Password (8+ chars)</label><input id="rp-password" class="input" type="password" required minlength="8"></div>
+            <button type="submit" class="btn btn-primary w-full">Update Password</button>
+          </form>
+        </div>
 
-            if (makerNav) {
-                makerNav.classList.add('active');
-            }
-        }
+        <div class="mt-6" style="border-top:1px solid var(--border);padding-top:18px;">
+          <button type="button" id="btn-guest-session" class="btn btn-outline w-full">
+            Launch Isolated Guest Workspace
+          </button>
+          <p class="text-xs text-muted mt-2" style="text-align:center;">
+            Creates a temporary isolated session stored in the workspace database—no fake sample metrics.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
 
-        function primeDashboardUI() {
-            activateDefaultDashboardView();
-            updateThemeUI();
+  <!-- AUTHENTICATED WORKSPACE SHELL -->
+  <div id="workspace-shell" class="workspace-shell hidden">
+    <aside id="ws-sidebar" class="ws-sidebar" aria-label="Workspace Navigation">
+      <div class="ws-sidebar-header">
+        <a href="index.html" class="brand-mark">
+          <span class="brand-square" aria-hidden="true"></span>
+          <span class="brand-text">REZOOM AI</span>
+        </a>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-collapse-sidebar" aria-label="Toggle sidebar">
+          <span id="sidebar-collapse-icon"></span>
+        </button>
+      </div>
 
-            if (window.lucide && typeof window.lucide.createIcons === 'function') {
-                window.lucide.createIcons();
-            }
+      <nav class="ws-nav" id="ws-nav"></nav>
 
-            document.body.style.visibility = 'visible';
-        }
+      <div class="ws-sidebar-footer">
+        <div class="avatar-circle" id="sidebar-avatar">R</div>
+        <div class="ws-user-meta" style="min-width:0;flex:1;">
+          <div id="sidebar-user-name" class="text-sm" style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">User</div>
+          <div id="sidebar-user-email" class="text-xs text-muted" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">—</div>
+        </div>
+      </div>
+    </aside>
 
-        if (document.readyState === 'loading') {
-            document.addEventListener('DOMContentLoaded', primeDashboardUI, { once: true });
-        } else {
-            primeDashboardUI();
-        }
-    </script>
+    <div class="ws-main">
+      <header class="ws-topbar">
+        <div class="ws-topbar-left">
+          <button type="button" class="btn btn-outline btn-sm mobile-menu-btn" id="btn-mobile-sidebar" aria-label="Open navigation menu">Menu</button>
+          <h1 id="topbar-view-title" class="font-display" style="font-size:1.55rem;">Overview</h1>
+        </div>
+
+        <div class="ws-topbar-right">
+          <div class="flex items-center gap-2" style="position:relative;">
+            <input id="global-search-input" class="input" style="width:210px;padding:7px 10px;font-size:0.84rem;" type="search" placeholder="Search resumes (Ctrl+K)" aria-label="Search resumes">
+          </div>
+
+          <button type="button" class="badge" id="health-status-pill" title="Backend & AI Service Status">
+            <span class="eyebrow-dot" id="health-dot"></span>
+            <span id="health-label">Checking...</span>
+          </button>
+
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-shortcuts-help" title="Keyboard shortcuts (?)">?</button>
+
+          <div class="notif-wrapper">
+            <button type="button" class="btn btn-outline btn-sm" id="btn-notif-bell" aria-label="Notifications">
+              <span id="bell-icon-host"></span>
+              <span class="notif-dot hidden" id="notif-unread-badge">0</span>
+            </button>
+            <div class="notif-dropdown hidden" id="notif-dropdown">
+              <div class="flex items-center justify-between" style="padding:12px 14px;border-bottom:1px solid var(--border);">
+                <strong class="text-sm">Notifications</strong>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-mark-all-read">Mark all read</button>
+              </div>
+              <div id="notif-list" style="padding:10px;"></div>
+            </div>
+          </div>
+
+          <button type="button" class="btn btn-outline btn-sm" id="btn-signout">Sign Out</button>
+        </div>
+      </header>
+
+      <main class="ws-content" id="ws-content">
+        <section id="view-overview" class="ws-view"></section>
+        <section id="view-resumes" class="ws-view"></section>
+        <section id="view-builder" class="ws-view"></section>
+        <section id="view-optimizer" class="ws-view"></section>
+        <section id="view-ats" class="ws-view"></section>
+        <section id="view-matcher" class="ws-view"></section>
+        <section id="view-templates" class="ws-view"></section>
+        <section id="view-analytics" class="ws-view"></section>
+        <section id="view-settings" class="ws-view"></section>
+      </main>
+    </div>
+  </div>
+
 </body>
 </html>

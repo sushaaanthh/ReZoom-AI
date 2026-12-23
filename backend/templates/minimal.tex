@@ -1,0 +1,94 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[left=0.85in,right=0.85in,top=0.8in,bottom=0.8in]{geometry}
+\usepackage{titlesec}
+\usepackage{xcolor}
+
+\definecolor{ink}{HTML}{0A0A0A}
+\definecolor{muted}{HTML}{666666}
+
+\titleformat{\section}{\normalsize\bfseries\color{ink}}{}{0em}{}[\vspace{2pt}\color{muted}\hrule height 0.4pt\vspace{4pt}]
+\titlespacing{\section}{0pt}{12pt}{5pt}
+\setlength{\parindent}{0pt}
+
+\begin{document}
+\pagestyle{empty}
+\color{ink}
+
+{\LARGE\textbf{\VAR{name}}}\par\vspace{2pt}
+\BLOCK{if headline}\small\color{muted}\VAR{headline}\par\vspace{3pt}\BLOCK{endif}
+\small\color{muted}\VAR{email}\BLOCK{if phone}  /  \VAR{phone}\BLOCK{endif}\BLOCK{if location}  /  \VAR{location}\BLOCK{endif}\BLOCK{if linkedin}  /  \VAR{linkedin}\BLOCK{endif}\BLOCK{if website}  /  \VAR{website}\BLOCK{endif}\color{ink}\par\vspace{6pt}
+
+\BLOCK{if summary}
+\section*{Summary}
+\VAR{summary}\par
+\BLOCK{endif}
+
+\BLOCK{if experience}
+\section*{Experience}
+\BLOCK{for exp in experience}
+\BLOCK{if exp.company or exp.role or exp.description}
+\textbf{\BLOCK{if exp.role}\VAR{exp.role}, \BLOCK{endif}\VAR{exp.company}} \hfill \small\color{muted}\VAR{exp.start}\BLOCK{if exp.end} -- \VAR{exp.end}\BLOCK{endif}\color{ink}\normalsize\par
+\VAR{exp.description}\par\vspace{7pt}
+\BLOCK{endif}
+\BLOCK{endfor}
+\BLOCK{endif}
+
+\BLOCK{if projects}
+\section*{Projects}
+\BLOCK{for proj in projects}
+\BLOCK{if proj.name}
+\textbf{\VAR{proj.name}}\BLOCK{if proj.tech} \small\color{muted}(\VAR{proj.tech})\color{ink}\normalsize\BLOCK{endif}\par
+\VAR{proj.description}\par\vspace{6pt}
+\BLOCK{endif}
+\BLOCK{endfor}
+\BLOCK{endif}
+
+\BLOCK{if education}
+\section*{Education}
+\BLOCK{for edu in education}
+\BLOCK{if edu.university or edu.degree}
+\textbf{\VAR{edu.degree}} — \VAR{edu.university} \hfill \small\color{muted}\VAR{edu.start}\BLOCK{if edu.end} -- \VAR{edu.end}\BLOCK{endif}\color{ink}\normalsize\par
+\BLOCK{if edu.grades}\small Grades: \VAR{edu.grades}\normalsize\par\BLOCK{endif}\vspace{4pt}
+\BLOCK{endif}
+\BLOCK{endfor}
+\BLOCK{endif}
+
+\BLOCK{if tech_skills or soft_skills}
+\section*{Skills}
+\BLOCK{for cat in tech_skills}
+\BLOCK{if cat.skills}\textbf{\VAR{cat.type}:} \VAR{cat.skills}\par\vspace{2pt}\BLOCK{endif}
+\BLOCK{endfor}
+\BLOCK{if soft_skills}\textbf{Soft Skills:} \BLOCK{for skill in soft_skills}\VAR{skill}\BLOCK{if not loop.last}, \BLOCK{endif}\BLOCK{endfor}\par\BLOCK{endif}
+\BLOCK{endif}
+
+\BLOCK{if certifications}
+\section*{Certifications}
+\BLOCK{for cert in certifications}
+\BLOCK{if cert.name}\VAR{cert.name}\BLOCK{if cert.issuer} (\VAR{cert.issuer})\BLOCK{endif}\BLOCK{if cert.date} \hfill \VAR{cert.date}\BLOCK{endif}\par\BLOCK{endif}
+\BLOCK{endfor}
+\BLOCK{endif}
+
+\BLOCK{if achievements}
+\section*{Achievements}
+\BLOCK{for ach in achievements}
+\BLOCK{if ach.title}\textbf{\VAR{ach.title}}\BLOCK{if ach.description} — \VAR{ach.description}\BLOCK{endif}\par\BLOCK{endif}
+\BLOCK{endfor}
+\BLOCK{endif}
+
+\BLOCK{if languages}
+\section*{Languages}
+\BLOCK{for lang in languages}\BLOCK{if lang.name}\VAR{lang.name}\BLOCK{if lang.proficiency} (\VAR{lang.proficiency})\BLOCK{endif}\BLOCK{if not loop.last}, \BLOCK{endif}\BLOCK{endif}\BLOCK{endfor}\par
+\BLOCK{endif}
+
+\BLOCK{for custom in custom_sections}
+\BLOCK{if custom.title and custom["items"]}
+\section*{\VAR{custom.title}}
+\BLOCK{for item in custom["items"]}
+\textbf{\VAR{item.title}}\BLOCK{if item.date} \hfill \VAR{item.date}\BLOCK{endif}\par
+\BLOCK{if item.description}\VAR{item.description}\par\BLOCK{endif}\vspace{4pt}
+\BLOCK{endfor}
+\BLOCK{endif}
+\BLOCK{endfor}
+
+\end{document}
