@@ -17,10 +17,14 @@ DB_PATH = os.path.join(DATA_DIR, "rezoom.db")
 # Load backend/.env if present (environment variables in production override .env)
 load_dotenv(os.path.join(BASE_DIR, ".env"))
 
-DEFAULT_GROQ_MODEL = "llama-3.3-70b-versatile"
-FAST_GROQ_MODEL = "llama-3.1-8b-instant"
+# Groq retired both previous Llama defaults on August 16, 2026.
+# GPT-OSS models are the supported replacements.
+DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b"
+FAST_GROQ_MODEL = "openai/gpt-oss-20b"
 
 RETIRED_GROQ_MODELS = {
+    "llama-3.3-70b-versatile",
+    "llama-3.1-8b-instant",
     "llama-3.3-70b-specdec",
     "llama3-70b-8192",
     "llama3-8b-8192",
