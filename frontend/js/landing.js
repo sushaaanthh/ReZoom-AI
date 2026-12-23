@@ -3,6 +3,7 @@
  */
 
 import { initAmbientLighting, initMagneticButtons, escapeHtml, openModal } from './interactions.js';
+import { initOpeningIntro } from './intro.js';
 import { RESUME_TEMPLATES, renderResumeHTML, renderTemplateThumbnail } from './templates.js';
 
 const HERO_SAMPLE_RESUME = {
@@ -49,10 +50,19 @@ const HERO_SAMPLE_RESUME = {
   soft_skills: ['System Design', 'Technical Writing'],
 };
 
+let activeHeroTpl = 'classic';
+
 function renderHeroPreview(templateId) {
+  activeHeroTpl = templateId;
   const host = document.getElementById('hero-paper-content');
-  if (!host) return;
-  host.innerHTML = `<div style="transform:scale(0.56);transform-origin:top left;width:178%;margin-bottom:-42%;">${renderResumeHTML(HERO_SAMPLE_RESUME, templateId)}</div>`;
+  const paperBox = document.getElementById('hero-live-paper');
+  if (!host || !paperBox) return;
+
+  const availW = Math.max(220, paperBox.clientWidth - (window.innerWidth <= 820 ? 28 : 60));
+  const scale = Math.min(0.56, availW / 794);
+  host.innerHTML = `<div style="position:relative;width:${Math.round(794 * scale)}px;height:${Math.round(1123 * scale * 0.68)}px;overflow:hidden;margin:0 auto;">
+    <div style="transform:scale(${scale.toFixed(4)});transform-origin:top left;width:794px;">${renderResumeHTML(HERO_SAMPLE_RESUME, templateId)}</div>
+  </div>`;
 }
 
 function renderTemplateGallery() {
@@ -142,7 +152,9 @@ function initLegalModals() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+  initOpeningIntro();
   renderHeroPreview('classic');
+  window.addEventListener('resize', () => renderHeroPreview(activeHeroTpl));
   renderTemplateGallery();
   initLiveSandbox();
   initLegalModals();

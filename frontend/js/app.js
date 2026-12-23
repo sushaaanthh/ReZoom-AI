@@ -218,11 +218,12 @@ function updateSidebarUserUI() {
   document.getElementById('sidebar-user-name').textContent = u.name;
   document.getElementById('sidebar-user-email').textContent = u.is_guest ? 'Guest Session' : u.email;
   const av = document.getElementById('sidebar-avatar');
-  if (u.avatar_url) {
-    av.innerHTML = `<img src="${escapeHtml(u.avatar_url)}" alt="${escapeHtml(u.name)}">`;
-  } else {
-    av.textContent = (u.name || 'R').trim().charAt(0).toUpperCase();
-  }
+  const mobAv = document.getElementById('btn-mobile-account');
+  const inner = u.avatar_url
+    ? `<img src="${escapeHtml(u.avatar_url)}" alt="${escapeHtml(u.name)}">`
+    : escapeHtml((u.name || 'R').trim().charAt(0).toUpperCase());
+  av.innerHTML = inner;
+  if (mobAv) mobAv.innerHTML = inner;
 }
 
 /* ==========================================================================
@@ -255,6 +256,28 @@ function initTopChrome() {
     setAuthToken('');
     state.user = null;
     showAuthGate('signin');
+  });
+
+  document.getElementById('btn-mobile-account')?.addEventListener('click', () => navigateTo('settings'));
+
+  const moreBackdrop = document.getElementById('mobile-more-backdrop');
+  document.getElementById('btn-close-more')?.addEventListener('click', () => moreBackdrop.classList.add('hidden'));
+  moreBackdrop?.addEventListener('click', (e) => {
+    if (e.target === moreBackdrop) moreBackdrop.classList.add('hidden');
+  });
+
+  // Hide fixed mobile bottom tab bar when virtual keyboard is open on phone inputs
+  document.addEventListener('focusin', (e) => {
+    if (window.innerWidth <= 820 && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target?.tagName)) {
+      document.body.classList.add('kb-open');
+    }
+  });
+  document.addEventListener('focusout', () => {
+    setTimeout(() => {
+      if (!['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
+        document.body.classList.remove('kb-open');
+      }
+    }, 120);
   });
 
   const bellBtn = document.getElementById('btn-notif-bell');
@@ -335,6 +358,65 @@ function renderSidebarNav() {
       navigateTo(btn.dataset.nav);
     });
   });
+
+  // Mobile fixed bottom navigation (Overview, Resumes, Builder, JD Matcher, More)
+  const mobNav = document.getElementById('mobile-bottom-nav');
+  const moreMenu = document.getElementById('mobile-more-items');
+  const moreBackdrop = document.getElementById('mobile-more-backdrop');
+  if (mobNav) {
+    const primaryMob = [
+      { id: 'overview', label: 'Overview', icon: ICONS.overview },
+      { id: 'resumes', label: 'Resumes', icon: ICONS.resumes },
+      { id: 'builder', label: 'Builder', icon: ICONS.builder },
+      { id: 'matcher', label: 'JD Matcher', icon: ICONS.matcher },
+    ];
+    const moreIds = new Set(['optimizer', 'templates', 'settings']);
+    mobNav.innerHTML = `
+      ${primaryMob
+        .map(
+          (m) => `<button type="button" class="mobile-tab-btn ${state.currentView === m.id ? 'active' : ''}" data-mob-nav="${m.id}">${m.icon}<span>${m.label}</span></button>`
+        )
+        .join('')}
+      <button type="button" class="mobile-tab-btn ${moreIds.has(state.currentView) ? 'active' : ''}" id="mob-more-trigger">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>
+        <span>More</span>
+      </button>
+    `;
+
+    mobNav.querySelectorAll('[data-mob-nav]').forEach((btn) => {
+      btn.addEventListener('click', () => navigateTo(btn.dataset.mobNav));
+    });
+
+    mobNav.querySelector('#mob-more-trigger')?.addEventListener('click', () => {
+      moreBackdrop?.classList.remove('hidden');
+    });
+  }
+
+  if (moreMenu && moreBackdrop) {
+    moreMenu.innerHTML = `
+      <button type="button" class="btn btn-outline w-full" style="justify-content:flex-start;" data-more-nav="optimizer">${ICONS.optimizer} <span>AI Optimizer</span></button>
+      <button type="button" class="btn btn-outline w-full" style="justify-content:flex-start;" data-more-nav="templates">${ICONS.templates} <span>Resume Templates</span></button>
+      <button type="button" class="btn btn-outline w-full" style="justify-content:flex-start;" data-more-nav="settings">${ICONS.settings} <span>Settings &amp; Diagnostics</span></button>
+      <button type="button" class="btn btn-danger-outline w-full mt-2" id="mob-more-signout">Sign Out</button>
+    `;
+    moreMenu.querySelectorAll('[data-more-nav]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        moreBackdrop.classList.add('hidden');
+        navigateTo(btn.dataset.moreNav);
+      });
+    });
+    moreMenu.querySelector('#mob-more-signout')?.addEventListener('click', async () => {
+      moreBackdrop.classList.add('hidden');
+      try {
+        await api.logout();
+      } catch {
+        // ignore
+      }
+      setAuthToken('');
+      state.user = null;
+      showAuthGate('signin');
+    });
+  }
 }
 
 async function refreshHealthStatus() {
@@ -422,6 +504,11 @@ async function navigateTo(viewId) {
   document.querySelectorAll('[data-nav]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.nav === viewId);
   });
+  const moreIds = new Set(['optimizer', 'templates', 'settings']);
+  document.querySelectorAll('[data-mob-nav]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.mobNav === viewId);
+  });
+  document.getElementById('mob-more-trigger')?.classList.toggle('active', moreIds.has(viewId));
   document.querySelectorAll('.ws-view').forEach((v) => v.classList.remove('active'));
   const targetView = document.getElementById(`view-${viewId}`);
   if (targetView) targetView.classList.add('active');
@@ -576,12 +663,12 @@ async function renderOverviewView() {
               .slice(0, 4)
               .map(
                 (a) => `
-              <div class="entry-card flex justify-between items-center gap-2" style="margin-bottom:0;">
-                <div style="min-width:0;">
+              <div class="entry-card flex justify-between items-center gap-2" style="margin-bottom:0;flex-wrap:wrap;">
+                <div style="min-width:0;flex:1 1 180px;">
                   <strong class="text-sm" style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(a.job_title)}</strong>
                   <span class="text-xs text-muted">${escapeHtml(a.resume_label)} · ${new Date(a.created_at).toLocaleDateString()}</span>
                 </div>
-                <div class="flex items-center gap-2">
+                <div class="flex items-center gap-2" style="flex-wrap:wrap;">
                   <span class="badge tabular">ATS ${a.ats_score}%</span>
                   ${a.jd_match_score != null ? `<span class="badge badge-accent tabular">${a.jd_match_score}%</span>` : ''}
                   <button type="button" class="btn btn-outline btn-sm" data-open-analysis-id="${a.id}">Inspect</button>
@@ -770,7 +857,7 @@ function renderMyResumesView() {
           <button type="button" class="btn ${state.resumeFilter === 'active' ? 'btn-ink' : 'btn-outline'} btn-sm" data-r-filter="active">Active</button>
           <button type="button" class="btn ${state.resumeFilter === 'archived' ? 'btn-ink' : 'btn-outline'} btn-sm" data-r-filter="archived">Archived</button>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex items-center gap-2" style="flex-wrap:wrap;width:100%;">
           <input id="resumes-search-inp" class="input" style="width:200px;padding:7px 10px;" type="search" placeholder="Filter by title or role..." value="${escapeHtml(state.resumeSearch)}">
           <select id="resumes-sort-sel" class="select" style="width:auto;padding:7px 10px;">
             <option value="updated" ${state.resumeSort === 'updated' ? 'selected' : ''}>Last Edited</option>
@@ -800,7 +887,7 @@ function renderMyResumesView() {
                   ${r.last_ats_score != null ? ` · Latest Score ${r.last_ats_score}%` : ''}
                 </p>
               </div>
-              <div class="flex gap-2" style="flex-wrap:wrap;">
+              <div class="flex gap-2 mobile-stack-actions" style="flex-wrap:wrap;">
                 <button type="button" class="btn btn-primary btn-sm" data-r-open="${r.id}">Open Builder</button>
                 <button type="button" class="btn btn-outline btn-sm" data-r-match="${r.id}">Analyze</button>
                 <button type="button" class="btn btn-outline btn-sm" data-r-rename="${r.id}">Rename</button>

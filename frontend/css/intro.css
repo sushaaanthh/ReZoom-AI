@@ -1,0 +1,311 @@
+/* ==========================================================================
+   REZOOM AI — CINEMATIC RESUME TRANSFORMATION OPENING SEQUENCE
+   6 Scenes (~5.2s), Session-once, Skip Intro, Reduced-motion safe
+   ========================================================================== */
+
+.rz-intro-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: #0A0A0A;
+  color: #FFFFFF;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  overflow: hidden;
+  opacity: 1;
+  transition: opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1), transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.rz-intro-overlay.rz-intro-exit {
+  opacity: 0;
+  transform: translateY(-20px) scale(0.985);
+  pointer-events: none;
+}
+
+.rz-intro-skip {
+  position: absolute;
+  top: max(20px, env(safe-area-inset-top));
+  right: 20px;
+  z-index: 10;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 4px;
+  padding: 8px 14px;
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.rz-intro-skip:hover {
+  background: #FF5A1F;
+  border-color: #FF5A1F;
+  color: #FFFFFF;
+}
+
+.rz-intro-stage {
+  position: relative;
+  width: min(360px, 86vw);
+  height: 440px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  perspective: 1100px;
+}
+
+/* Subtle restrained orange light trail behind the paper motion */
+.rz-intro-trail {
+  position: absolute;
+  width: 280px;
+  height: 280px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 90, 31, 0.26) 0%, rgba(255, 90, 31, 0.06) 45%, transparent 72%);
+  filter: blur(18px);
+  opacity: 0;
+  transform: translate(-30px, 30px) scale(0.7);
+  transition: opacity 0.8s ease, transform 1.4s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.rz-intro-overlay[data-scene="2"] .rz-intro-trail,
+.rz-intro-overlay[data-scene="3"] .rz-intro-trail {
+  opacity: 1;
+  transform: translate(0, -10px) scale(1.1);
+}
+
+.rz-intro-overlay[data-scene="4"] .rz-intro-trail,
+.rz-intro-overlay[data-scene="5"] .rz-intro-trail {
+  opacity: 0.55;
+  transform: translate(0, 0) scale(0.95);
+}
+
+/* Paper Sheet Container */
+.rz-paper-actor {
+  position: relative;
+  width: 250px;
+  height: 332px;
+  transform-style: preserve-3d;
+  transition: transform 1.25s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.55s ease;
+}
+
+/* Scene 1: Crumpled, tilted, disorganized paper */
+.rz-intro-overlay[data-scene="1"] .rz-paper-actor {
+  transform: rotateZ(-8deg) rotateX(18deg) rotateY(-14deg) scale(0.92);
+}
+
+/* Scene 2: Curved rising swirl unfolding */
+.rz-intro-overlay[data-scene="2"] .rz-paper-actor {
+  transform: translateY(-22px) rotateZ(4deg) rotateX(-6deg) rotateY(16deg) scale(1.03);
+}
+
+/* Scene 3 & 4: Clean upright settled resume */
+.rz-intro-overlay[data-scene="3"] .rz-paper-actor,
+.rz-intro-overlay[data-scene="4"] .rz-paper-actor {
+  transform: translateY(0) rotateZ(0deg) rotateX(0deg) rotateY(0deg) scale(1);
+}
+
+/* Scene 5: Docks slightly upward for Brand Reveal */
+.rz-intro-overlay[data-scene="5"] .rz-paper-actor,
+.rz-intro-overlay[data-scene="6"] .rz-paper-actor {
+  transform: translateY(-48px) scale(0.76);
+  opacity: 0.16;
+}
+
+.rz-paper-card {
+  position: absolute;
+  inset: 0;
+  background: #FFFFFF;
+  color: #0A0A0A;
+  padding: 22px 20px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.62);
+  clip-path: polygon(0% 3%, 84% 0%, 100% 10%, 98% 97%, 2% 100%);
+  transition: clip-path 1.15s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.9s ease;
+  overflow: hidden;
+}
+
+.rz-intro-overlay[data-scene="2"] .rz-paper-card,
+.rz-intro-overlay[data-scene="3"] .rz-paper-card,
+.rz-intro-overlay[data-scene="4"] .rz-paper-card,
+.rz-intro-overlay[data-scene="5"] .rz-paper-card {
+  clip-path: polygon(0% 0%, 84% 0%, 100% 11%, 100% 100%, 0% 100%);
+}
+
+/* Crease lines present in Scene 1, fade out in Scene 2+ */
+.rz-crease-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.9;
+  transition: opacity 0.9s ease;
+}
+
+.rz-intro-overlay[data-scene="2"] .rz-crease-layer {
+  opacity: 0.25;
+}
+
+.rz-intro-overlay[data-scene="3"] .rz-crease-layer,
+.rz-intro-overlay[data-scene="4"] .rz-crease-layer,
+.rz-intro-overlay[data-scene="5"] .rz-crease-layer {
+  opacity: 0;
+}
+
+/* Crumpled disordered bars (Scene 1) */
+.rz-messy-content {
+  position: relative;
+  transition: opacity 0.45s ease;
+}
+
+.rz-intro-overlay[data-scene="3"] .rz-messy-content,
+.rz-intro-overlay[data-scene="4"] .rz-messy-content,
+.rz-intro-overlay[data-scene="5"] .rz-messy-content {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.rz-messy-bar {
+  height: 7px;
+  background: rgba(10, 10, 10, 0.24);
+  margin-bottom: 11px;
+  border-radius: 1px;
+}
+
+/* Orange warning cross in Scene 1 */
+.rz-warn-mark {
+  position: absolute;
+  right: 16px;
+  top: 16px;
+  width: 28px;
+  height: 28px;
+  border: 1.5px solid #FF5A1F;
+  color: #FF5A1F;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 13px;
+  transition: opacity 0.35s ease, transform 0.35s ease;
+}
+
+.rz-intro-overlay:not([data-scene="1"]) .rz-warn-mark {
+  opacity: 0;
+  transform: scale(0.7);
+}
+
+/* Clean structured resume elements (Scene 3+) */
+.rz-clean-content {
+  position: absolute;
+  inset: 22px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+
+.rz-intro-overlay[data-scene="3"] .rz-clean-content,
+.rz-intro-overlay[data-scene="4"] .rz-clean-content,
+.rz-intro-overlay[data-scene="5"] .rz-clean-content {
+  opacity: 1;
+}
+
+.rz-clean-el {
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1), transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.rz-intro-overlay[data-scene="3"] .rz-clean-el,
+.rz-intro-overlay[data-scene="4"] .rz-clean-el,
+.rz-intro-overlay[data-scene="5"] .rz-clean-el {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.rz-intro-overlay[data-scene="3"] .rz-clean-el:nth-child(2) { transition-delay: 0.12s; }
+.rz-intro-overlay[data-scene="3"] .rz-clean-el:nth-child(3) { transition-delay: 0.26s; }
+.rz-intro-overlay[data-scene="3"] .rz-clean-el:nth-child(4) { transition-delay: 0.40s; }
+.rz-intro-overlay[data-scene="3"] .rz-clean-el:nth-child(5) { transition-delay: 0.54s; }
+
+/* Success tick badge (Scene 4) */
+.rz-success-tick {
+  position: absolute;
+  right: -12px;
+  top: 22px;
+  width: 44px;
+  height: 44px;
+  background: #FF5A1F;
+  color: #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 10px 24px rgba(255, 90, 31, 0.45);
+  opacity: 0;
+  transform: scale(0.6);
+  transition: opacity 0.38s ease, transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.rz-intro-overlay[data-scene="4"] .rz-success-tick {
+  opacity: 1;
+  transform: scale(1);
+}
+
+/* Brand Reveal (Scene 5) */
+.rz-brand-reveal {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  opacity: 0;
+  transform: translateY(14px);
+  transition: opacity 0.5s ease, transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.rz-intro-overlay[data-scene="5"] .rz-brand-reveal,
+.rz-intro-overlay[data-scene="6"] .rz-brand-reveal {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.rz-brand-word {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: clamp(2.6rem, 8vw, 3.8rem);
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  margin-top: 16px;
+  line-height: 1;
+}
+
+.rz-brand-sub {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  color: #FF5A1F;
+  margin-top: 10px;
+}
+
+.rz-intro-caption {
+  margin-top: 18px;
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 0.78rem;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.55);
+  min-height: 20px;
+  transition: opacity 0.25s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rz-intro-overlay {
+    display: none !important;
+  }
+}
+

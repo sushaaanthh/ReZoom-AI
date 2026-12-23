@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>ReZoom AI — Career Studio Workspace</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/templates.css">
 </head>
@@ -13,7 +14,13 @@
     <div class="auth-showcase ambient-zone">
       <div>
         <a href="index.html" class="brand-mark" style="color:#FFFFFF;">
-          <span class="brand-square" aria-hidden="true"></span>
+          <svg width="26" height="26" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+            <path d="M5 3H20L27 10V29H5V3Z" fill="#FF5A1F"/>
+            <path d="M20 3V10H27L20 3Z" fill="#FFFFFF"/>
+            <rect x="9" y="14" width="11" height="2.2" fill="#0A0A0A"/>
+            <rect x="9" y="18.6" width="14" height="2.2" fill="#0A0A0A"/>
+            <rect x="9" y="23.2" width="8.5" height="2.2" fill="#0A0A0A"/>
+          </svg>
           <span>REZOOM AI</span>
         </a>
         <div class="mt-6">
@@ -92,7 +99,13 @@
     <aside id="ws-sidebar" class="ws-sidebar" aria-label="Workspace Navigation">
       <div class="ws-sidebar-header">
         <a href="index.html" class="brand-mark">
-          <span class="brand-square" aria-hidden="true"></span>
+          <svg width="24" height="24" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+            <path d="M5 3H20L27 10V29H5V3Z" fill="#FF5A1F"/>
+            <path d="M20 3V10H27L20 3Z" fill="#0A0A0A"/>
+            <rect x="9" y="14" width="11" height="2.2" fill="#FFFFFF"/>
+            <rect x="9" y="18.6" width="14" height="2.2" fill="#FFFFFF"/>
+            <rect x="9" y="23.2" width="8.5" height="2.2" fill="#FFFFFF"/>
+          </svg>
           <span class="brand-text">REZOOM AI</span>
         </a>
         <button type="button" class="btn btn-ghost btn-sm" id="btn-collapse-sidebar" aria-label="Toggle sidebar">
@@ -114,21 +127,30 @@
     <div class="ws-main">
       <header class="ws-topbar">
         <div class="ws-topbar-left">
+          <a href="index.html" class="mobile-top-actions" aria-label="ReZoom AI Home">
+            <svg width="22" height="22" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+              <path d="M5 3H20L27 10V29H5V3Z" fill="#FF5A1F"/>
+              <path d="M20 3V10H27L20 3Z" fill="#0A0A0A"/>
+              <rect x="9" y="14" width="11" height="2.2" fill="#FFFFFF"/>
+              <rect x="9" y="18.6" width="14" height="2.2" fill="#FFFFFF"/>
+              <rect x="9" y="23.2" width="8.5" height="2.2" fill="#FFFFFF"/>
+            </svg>
+          </a>
           <button type="button" class="btn btn-outline btn-sm mobile-menu-btn" id="btn-mobile-sidebar" aria-label="Open navigation menu">Menu</button>
           <h1 id="topbar-view-title" class="font-display" style="font-size:1.55rem;">Overview</h1>
         </div>
 
         <div class="ws-topbar-right">
-          <div class="flex items-center gap-2" style="position:relative;">
+          <div class="flex items-center gap-2 desktop-only-topbar" style="position:relative;">
             <input id="global-search-input" class="input" style="width:210px;padding:7px 10px;font-size:0.84rem;" type="search" placeholder="Search resumes (Ctrl+K)" aria-label="Search resumes">
           </div>
 
-          <button type="button" class="badge" id="health-status-pill" title="Backend & AI Service Status">
+          <button type="button" class="badge desktop-only-topbar" id="health-status-pill" title="Backend & AI Service Status">
             <span class="eyebrow-dot" id="health-dot"></span>
             <span id="health-label">Checking...</span>
           </button>
 
-          <button type="button" class="btn btn-ghost btn-sm" id="btn-shortcuts-help" title="Keyboard shortcuts (?)">?</button>
+          <button type="button" class="btn btn-ghost btn-sm desktop-only-topbar" id="btn-shortcuts-help" title="Keyboard shortcuts (?)">?</button>
 
           <div class="notif-wrapper">
             <button type="button" class="btn btn-outline btn-sm" id="btn-notif-bell" aria-label="Notifications">
@@ -144,7 +166,8 @@
             </div>
           </div>
 
-          <button type="button" class="btn btn-outline btn-sm" id="btn-signout">Sign Out</button>
+          <button type="button" class="avatar-circle mobile-top-actions" id="btn-mobile-account" aria-label="Account & Settings" style="border:none;cursor:pointer;">R</button>
+          <button type="button" class="btn btn-outline btn-sm desktop-only-topbar" id="btn-signout">Sign Out</button>
         </div>
       </header>
 
@@ -157,6 +180,20 @@
         <section id="view-templates" class="ws-view"></section>
         <section id="view-settings" class="ws-view"></section>
       </main>
+    </div>
+
+    <!-- MOBILE FIXED BOTTOM NAVIGATION -->
+    <nav id="mobile-bottom-nav" class="mobile-bottom-nav" aria-label="Mobile Bottom Navigation"></nav>
+
+    <!-- MOBILE MORE MENU DRAWER -->
+    <div id="mobile-more-backdrop" class="mobile-more-backdrop hidden" role="dialog" aria-modal="true" aria-label="More navigation options">
+      <div class="mobile-more-sheet">
+        <div class="flex items-center justify-between mb-4" style="padding-bottom:10px;border-bottom:1px solid var(--border);">
+          <strong class="font-display" style="font-size:1.45rem;">More Tools &amp; Account</strong>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-close-more" aria-label="Close menu">✕</button>
+        </div>
+        <div class="flex" style="flex-direction:column;gap:8px;" id="mobile-more-items"></div>
+      </div>
     </div>
   </div>
 

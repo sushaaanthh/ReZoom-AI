@@ -376,7 +376,7 @@ export function renderJDMatcherView(
             </div>
             <span class="badge tabular">${savedAnalyses.length} saved</span>
           </div>
-          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;">
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));gap:10px;">
             ${savedAnalyses
               .slice(0, 8)
               .map((a) => {
@@ -544,8 +544,11 @@ export function renderJDMatcherView(
       </div>
 
       <!-- 3. JOB DESCRIPTION COMPARISON -->
-      <div class="panel mb-4" style="padding:20px;">
-        <h4 class="font-display mb-3" style="font-size:1.45rem;">Job Description Comparison</h4>
+      <details class="panel mb-4 mobile-accordion" style="padding:20px;" open>
+        <summary class="flex items-center justify-between mb-3">
+          <h4 class="font-display" style="font-size:1.45rem;">Job Description Comparison</h4>
+          <span class="text-xs text-muted">Toggle</span>
+        </summary>
         <div class="grid-3">
           <div>
             <div class="text-xs text-muted mb-2" style="font-weight:600;">SKILLS REQUIRED BY JOB</div>
@@ -601,12 +604,15 @@ export function renderJDMatcherView(
             }
           </div>
         </div>
-      </div>
+      </details>
 
       <!-- 4. RESUME QUALITY ANALYSIS -->
       <div class="grid-2">
-        <div class="panel" style="padding:20px;">
-          <h4 class="font-display mb-3" style="font-size:1.45rem;">Resume Quality &amp; Weak Sections</h4>
+        <details class="panel mobile-accordion" style="padding:20px;" open>
+          <summary class="flex items-center justify-between mb-3">
+            <h4 class="font-display" style="font-size:1.45rem;">Resume Quality &amp; Weak Sections</h4>
+            <span class="text-xs text-muted">Toggle</span>
+          </summary>
           <div class="mb-3">
             <div class="text-xs text-muted mb-1" style="font-weight:600;">FORMATTING &amp; MISSING INFORMATION</div>
             ${
@@ -627,7 +633,7 @@ export function renderJDMatcherView(
                 : '<p class="text-sm text-muted">All core sections have adequate detail.</p>'
             }
           </div>
-        </div>
+        </details>
 
         <div class="panel" style="padding:20px;">
           <h4 class="font-display mb-3" style="font-size:1.45rem;">Strengths &amp; Improvement Recommendations</h4>

@@ -296,5 +296,9 @@ export function renderTemplateThumbnail(templateId) {
     tech_skills: [{ type: 'Core', skills: 'TypeScript, Python, Flask, PostgreSQL' }],
     soft_skills: ['System Architecture', 'Technical Writing'],
   };
-  return `<div style="transform:scale(0.28);transform-origin:top center;pointer-events:none;">${renderResumeHTML(sample, templateId)}</div>`;
+  return `
+    <div class="tpl-thumb-frame">
+      <div class="tpl-thumb-scaler">${renderResumeHTML(sample, templateId)}</div>
+    </div>
+  `;
 }

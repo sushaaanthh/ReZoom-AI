@@ -181,6 +181,7 @@ export class ResumeBuilderController {
 
   updateLivePreviewOnly() {
     const host = this.rootEl.querySelector('#builder-paper-host');
+    const vp = this.rootEl.querySelector('#builder-preview-viewport');
     if (!host) return;
     host.innerHTML = renderResumeHTML(this.data, this.template);
     const sheet = host.querySelector('.paper-sheet');
@@ -189,8 +190,27 @@ export class ResumeBuilderController {
       this.totalPages = approxPages;
       if (this.currentPage > this.totalPages) this.currentPage = this.totalPages;
     }
+    this.applyPreviewScale(vp, host, sheet);
     const pageLabel = this.rootEl.querySelector('#builder-page-label');
     if (pageLabel) pageLabel.textContent = `Page ${this.currentPage} of ${this.totalPages}`;
+  }
+
+  applyPreviewScale(vp, host, sheet) {
+    if (!host) return;
+    const isNarrow = window.innerWidth <= 900;
+    const availW = vp ? Math.max(240, vp.clientWidth - (isNarrow ? 24 : 56)) : 700;
+    const effectiveScale = isNarrow ? Math.min(this.zoom, availW / 794) : this.zoom;
+    host.style.transform = `scale(${effectiveScale.toFixed(4)})`;
+    host.style.transformOrigin = isNarrow ? 'top left' : 'top center';
+    if (isNarrow && sheet) {
+      host.style.width = '794px';
+      host.style.marginBottom = `${Math.round(sheet.scrollHeight * (effectiveScale - 1))}px`;
+      host.style.marginRight = `${Math.round(794 * (effectiveScale - 1))}px`;
+    } else {
+      host.style.width = '';
+      host.style.marginBottom = '';
+      host.style.marginRight = '';
+    }
   }
 
   async openAIAssistModal(sectionType, currentText, applyFn) {
@@ -933,8 +953,10 @@ export class ResumeBuilderController {
     // Zoom & Pagination
     const updateZoom = () => {
       const wrap = r.querySelector('#builder-paper-host');
+      const vp = r.querySelector('#builder-preview-viewport');
+      const sheet = wrap?.querySelector('.paper-sheet');
       const lbl = r.querySelector('#zoom-label');
-      if (wrap) wrap.style.transform = `scale(${this.zoom})`;
+      this.applyPreviewScale(vp, wrap, sheet);
       if (lbl) lbl.textContent = `${Math.round(this.zoom * 100)}%`;
     };
     r.querySelector('#zoom-in')?.addEventListener('click', () => {
@@ -942,8 +964,16 @@ export class ResumeBuilderController {
       updateZoom();
     });
     r.querySelector('#zoom-out')?.addEventListener('click', () => {
-      this.zoom = Math.max(0.5, +(this.zoom - 0.08).toFixed(2));
+      this.zoom = Math.max(0.4, +(this.zoom - 0.08).toFixed(2));
       updateZoom();
+    });
+
+    // Mobile view switch
+    r.querySelectorAll('[data-mob-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.mobileMode = btn.dataset.mobMode;
+        this.render();
+      });
     });
 
     const scrollPage = (delta) => {
@@ -955,14 +985,6 @@ export class ResumeBuilderController {
     };
     r.querySelector('#page-prev')?.addEventListener('click', () => scrollPage(-1));
     r.querySelector('#page-next')?.addEventListener('click', () => scrollPage(1));
-
-    // Mobile view switch
-    r.querySelectorAll('[data-mob-mode]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        this.mobileMode = btn.dataset.mobMode;
-        this.render();
-      });
-    });
 
     // PDF Import into builder
     r.querySelector('#builder-pdf-import')?.addEventListener('change', async (e) => {
