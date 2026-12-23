@@ -291,7 +291,7 @@ export function renderJDMatcherView(
     <div id="jm-workspace-panel" class="${subTab === 'workspace' ? '' : 'hidden'}">
       <div class="panel-subtle mb-4" style="padding:12px 16px;border-left:3px solid var(--accent);">
         <p class="text-xs text-secondary">
-          <strong>Estimate Notice:</strong> ATS compatibility and job match scores are algorithmic estimates based on keyword coverage, section structure, and experience heuristics—not guarantees of passing an employer's screening system.
+          <strong>Estimate Notice:</strong> ATS compatibility and job match scores are estimated from keyword coverage and resume structure—they are guidance, not guarantees of passing an employer's screening system.
         </p>
       </div>
 

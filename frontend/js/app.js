@@ -1047,7 +1047,7 @@ function renderTemplatesGalleryView() {
     <div class="mb-4">
       <span class="section-index">TEMPLATE GALLERY</span>
       <h2 class="font-display" style="font-size:2.4rem;">ATS-Conscious Resume Templates</h2>
-      <p class="text-secondary text-sm">Switch templates without losing any content. Each template exports cleanly to LaTeX PDF and DOCX.</p>
+      <p class="text-secondary text-sm">Switch templates without losing any content. Each template exports cleanly to PDF and Word (.docx).</p>
     </div>
 
     <div class="template-grid">
@@ -1162,8 +1162,8 @@ async function renderSettingsView() {
           <button type="button" id="btn-save-prefs" class="btn btn-primary btn-sm" style="align-self:flex-start;">Save Preferences</button>
         </div>
 
-        <h3 class="font-display mt-6 mb-2" style="font-size:1.5rem;">Backend &amp; AI Service Diagnostics</h3>
-        <div id="set-diagnostics" class="panel-subtle" style="padding:12px;">Checking live backend and Groq status...</div>
+        <h3 class="font-display mt-6 mb-2" style="font-size:1.5rem;">Service &amp; AI Status</h3>
+        <div id="set-diagnostics" class="panel-subtle" style="padding:12px;">Checking service and AI availability...</div>
 
         <h3 class="font-display mt-6 mb-2" style="font-size:1.5rem;">Privacy &amp; Data Control</h3>
         <div class="flex gap-2" style="flex-wrap:wrap;">
@@ -1248,7 +1248,7 @@ async function renderSettingsView() {
     const [h, ai] = await Promise.all([api.health(), api.aiHealth(true).catch((e) => e.details || { available: false, message: e.message })]);
     root.querySelector('#set-diagnostics').innerHTML = `
       <div class="text-xs flex" style="flex-direction:column;gap:4px;">
-        <div><strong>Backend:</strong> ${escapeHtml(h.status)} · Database ${h.checks.database ? 'OK' : 'ERR'} · LaTeX ${h.checks.pdflatex ? 'Available' : 'Fallback Mode'}</div>
+        <div><strong>Service:</strong> ${escapeHtml(h.status)} · Storage ${h.checks.database ? 'OK' : 'ERR'} · PDF Engine ${h.checks.pdflatex ? 'Ready' : 'Standard'}</div>
         <div><strong>AI Service:</strong> ${escapeHtml(ai.status || 'unknown')} · Model <code>${escapeHtml(ai.model || h.ai_model)}</code>${ai.latency_ms ? ` (${ai.latency_ms}ms)` : ''}</div>
         <div class="text-muted">${escapeHtml(ai.message || '')}</div>
       </div>

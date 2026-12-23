@@ -16,7 +16,7 @@ export const RESUME_TEMPLATES = [
     id: 'modern',
     name: 'Modern',
     tag: 'Two-Column',
-    description: 'Asymmetric Swiss grid separating metadata from career achievements with crisp orange rules.',
+    description: 'Clean two-column layout separating contact and skills from career achievements.',
   },
   {
     id: 'minimal',
@@ -293,7 +293,7 @@ export function renderTemplateThumbnail(templateId) {
       },
     ],
     education: [{ university: 'ETH Zurich', degree: 'B.Sc. Computer Science', start: '2016', end: '2020' }],
-    tech_skills: [{ type: 'Core', skills: 'TypeScript, Python, Flask, PostgreSQL' }],
+    tech_skills: [{ type: 'Core', skills: 'TypeScript, Python, API Design, SQL' }],
     soft_skills: ['System Architecture', 'Technical Writing'],
   };
   return `

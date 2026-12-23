@@ -1,16 +1,25 @@
 /**
  * ReZoom AI — 6-Scene Resume Transformation Opening Animation
- * Plays once per browser session (~5.2s), respects prefers-reduced-motion, never blocks failsafe.
+ * Coordinates a smooth ~950ms background morph and hero reveal into the landing page.
  */
 
 import { brandSymbolSVG } from './logo.js';
 
 const SESSION_KEY = 'rezoom_intro_seen';
 
+function releaseLandingImmediate() {
+  document.body.classList.remove('intro-pending');
+  document.body.classList.add('intro-revealed');
+}
+
 export function initOpeningIntro() {
-  if (sessionStorage.getItem(SESSION_KEY) === '1') return;
+  if (sessionStorage.getItem(SESSION_KEY) === '1') {
+    releaseLandingImmediate();
+    return;
+  }
   if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
     sessionStorage.setItem(SESSION_KEY, '1');
+    releaseLandingImmediate();
     return;
   }
 
@@ -101,42 +110,60 @@ export function initOpeningIntro() {
   const timers = [];
   let finished = false;
 
-  const finish = () => {
+  const transitionToSite = (immediate = false) => {
     if (finished) return;
     finished = true;
     timers.forEach((t) => clearTimeout(t));
     sessionStorage.setItem(SESSION_KEY, '1');
-    overlay.dataset.scene = '6';
-    overlay.classList.add('rz-intro-exit');
     document.removeEventListener('keydown', onEsc);
-    setTimeout(() => overlay.remove(), 680);
+
+    if (immediate) {
+      overlay.classList.add('rz-intro-morph', 'rz-intro-exit');
+      releaseLandingImmediate();
+      setTimeout(() => overlay.remove(), 450);
+      return;
+    }
+
+    // Scene 6: Gradual background morph + coordinated landing hero entrance (~950ms)
+    overlay.dataset.scene = '6';
+    overlay.classList.add('rz-intro-morph');
+    requestAnimationFrame(() => {
+      document.body.classList.remove('intro-pending');
+      document.body.classList.add('intro-revealed');
+      overlay.classList.add('rz-intro-exit');
+    });
+    setTimeout(() => overlay.remove(), 960);
   };
 
   const onEsc = (e) => {
-    if (e.key === 'Escape') finish();
+    if (e.key === 'Escape') transitionToSite(true);
   };
   document.addEventListener('keydown', onEsc);
-  overlay.querySelector('#rz-intro-skip-btn').addEventListener('click', finish);
+  overlay.querySelector('#rz-intro-skip-btn').addEventListener('click', () => transitionToSite(true));
 
   const schedule = (ms, fn) => timers.push(setTimeout(fn, ms));
 
-  // Storyboard timeline (~5.2s total)
-  schedule(1000, () => {
+  // Storyboard timeline
+  schedule(950, () => {
     overlay.dataset.scene = '2';
     caption.textContent = 'RESTRUCTURING HIERARCHY';
   });
-  schedule(2250, () => {
+  schedule(2150, () => {
     overlay.dataset.scene = '3';
     caption.textContent = 'PRECISION FORMATTING APPLIED';
   });
-  schedule(3550, () => {
+  schedule(3400, () => {
     overlay.dataset.scene = '4';
     caption.textContent = 'ATS-READY PRESENTATION';
   });
-  schedule(4200, () => {
+  schedule(4050, () => {
     overlay.dataset.scene = '5';
     caption.textContent = '';
   });
-  schedule(5250, finish);
-}
+  schedule(4950, () => transitionToSite(false));
 
+  // Failsafe unlock in case a browser throttles timers
+  schedule(7000, () => {
+    if (!finished) transitionToSite(true);
+  });
+}

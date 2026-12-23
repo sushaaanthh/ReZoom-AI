@@ -14,7 +14,7 @@ const HERO_SAMPLE_RESUME = {
   location: 'Zurich, CH',
   linkedin: 'linkedin.com/in/elena-rostova',
   summary:
-    'Product-focused software engineer specializing in design systems, Python API reliability, and document rendering pipelines.',
+    'Product-focused software engineer specializing in design systems, reliable web services, and document workflows.',
   experience: [
     {
       company: 'Helvetia Cloud AG',
@@ -22,15 +22,15 @@ const HERO_SAMPLE_RESUME = {
       start: '2022',
       end: 'Present',
       description:
-        'Led unified Swiss design system across 4 customer-facing web applications.\nReduced PDF export failures by isolating LaTeX worker directories.',
+        'Led unified design system across 4 customer-facing web applications.\nImproved document export reliability and reduced support tickets.',
     },
     {
-      company: 'Nordic Telemetry',
+      company: 'Nordic Insights',
       role: 'Software Engineer',
       start: '2020',
       end: '2022',
       description:
-        'Built Flask REST services and PostgreSQL reporting views for real-time diagnostics.',
+        'Built backend services and reporting views for real-time customer dashboards.',
     },
   ],
   education: [
@@ -45,7 +45,7 @@ const HERO_SAMPLE_RESUME = {
   ],
   tech_skills: [
     { type: 'Languages', skills: 'TypeScript, Python, SQL, HTML/CSS' },
-    { type: 'Platforms', skills: 'Flask, Vite, Docker, LaTeX' },
+    { type: 'Tools', skills: 'Cloud Services, API Design, CI/CD' },
   ],
   soft_skills: ['System Design', 'Technical Writing'],
 };
@@ -87,53 +87,18 @@ function renderTemplateGallery() {
   ).join('');
 }
 
-function initLiveSandbox() {
-  const nameEl = document.getElementById('lp-name');
-  const headEl = document.getElementById('lp-headline');
-  const sumEl = document.getElementById('lp-summary');
-  const skillsEl = document.getElementById('lp-skills');
-  const sheet = document.getElementById('lp-live-sheet');
-  if (!nameEl || !sheet) return;
-
-  const update = () => {
-    sheet.innerHTML = `
-      <div class="doc-header" style="margin-bottom:14px;">
-        <div class="doc-name" style="font-size:17pt;">${escapeHtml(nameEl.value || 'Your Name')}</div>
-        <div class="doc-headline">${escapeHtml(headEl.value || '')}</div>
-        <div class="doc-contact">aarav@example.com  /  github.com/aarav  /  Bengaluru</div>
-      </div>
-      <section>
-        <div class="doc-section-title">Summary</div>
-        <p>${escapeHtml(sumEl.value || '')}</p>
-      </section>
-      <section>
-        <div class="doc-section-title">Technical Skills</div>
-        <p><strong>Core Stack:</strong> ${escapeHtml(skillsEl.value || '')}</p>
-      </section>
-    `;
-  };
-
-  [nameEl, headEl, sumEl, skillsEl].forEach((el) => el.addEventListener('input', update));
-  update();
-}
-
 function initLegalModals() {
   const docs = {
     privacy: {
-      title: 'Privacy & Data Isolation Policy',
-      body: `<p class="text-sm text-secondary mb-3">ReZoom AI isolates every user's resumes, version snapshots, analytics events, and notifications by user ID.</p>
-             <p class="text-sm text-secondary mb-3">Uploaded PDFs are processed in memory for text extraction and are not permanently stored on disk. AI keys remain strictly on the backend server.</p>
-             <p class="text-sm text-secondary">You may export all stored account data as JSON or permanently delete your account and associated records from Settings at any time.</p>`,
+      title: 'Privacy Policy',
+      body: `<p class="text-sm text-secondary mb-3">ReZoom AI keeps every user's resumes, version history, and job analyses private to their account.</p>
+             <p class="text-sm text-secondary mb-3">Uploaded PDFs are processed solely to extract your resume text into your editor. Optional anonymised platform benchmarks are disabled by default unless you opt in.</p>
+             <p class="text-sm text-secondary">You can download a copy of your account data or permanently delete your account and all saved documents at any time from Settings.</p>`,
     },
     terms: {
       title: 'Terms of Service',
-      body: `<p class="text-sm text-secondary mb-3">ReZoom AI provides resume authoring, AI phrasing assistance, heuristic ATS scoring, and document export tools.</p>
-             <p class="text-sm text-secondary">Users remain responsible for verifying the accuracy of all resume statements, dates, metrics, and qualifications prior to submitting applications.</p>`,
-    },
-    'ai-policy': {
-      title: 'Zero-Fabrication AI Policy',
-      body: `<p class="text-sm text-secondary mb-3">ReZoom AI prompts and validation rules prohibit inventing employers, job titles, degrees, certifications, tools, or unverified numeric metrics.</p>
-             <p class="text-sm text-secondary">Suggestions appear side-by-side for explicit acceptance or rejection and never overwrite your resume content automatically without consent.</p>`,
+      body: `<p class="text-sm text-secondary mb-3">ReZoom AI provides resume editing, AI writing assistance, estimated job compatibility scoring, and document export tools.</p>
+             <p class="text-sm text-secondary">You remain responsible for reviewing and verifying the accuracy of all resume statements, dates, metrics, and qualifications before applying.</p>`,
     },
   };
 
@@ -156,7 +121,6 @@ document.addEventListener('DOMContentLoaded', () => {
   renderHeroPreview('classic');
   window.addEventListener('resize', () => renderHeroPreview(activeHeroTpl));
   renderTemplateGallery();
-  initLiveSandbox();
   initLegalModals();
   initMagneticButtons();
   initAmbientLighting();
@@ -166,13 +130,6 @@ document.addEventListener('DOMContentLoaded', () => {
       document.querySelectorAll('[data-hero-tpl]').forEach((b) => b.classList.remove('active'));
       btn.classList.add('active');
       renderHeroPreview(btn.dataset.heroTpl);
-    });
-  });
-
-  document.querySelectorAll('.faq-trigger').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const item = btn.closest('.faq-item');
-      item?.classList.toggle('open');
     });
   });
 
