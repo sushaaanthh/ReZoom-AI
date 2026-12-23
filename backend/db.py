@@ -123,6 +123,24 @@ def init_db() -> None:
             );
 
             CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, created_at DESC);
+
+            CREATE TABLE IF NOT EXISTS analysis_runs (
+                id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                resume_id TEXT,
+                resume_label TEXT NOT NULL,
+                job_title TEXT NOT NULL DEFAULT '',
+                job_description_excerpt TEXT NOT NULL DEFAULT '',
+                ats_score INTEGER NOT NULL,
+                jd_match_score INTEGER,
+                keyword_coverage_pct INTEGER,
+                result_json TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+                FOREIGN KEY (resume_id) REFERENCES resumes(id) ON DELETE SET NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_analysis_runs_user ON analysis_runs(user_id, created_at DESC);
             """
         )
 

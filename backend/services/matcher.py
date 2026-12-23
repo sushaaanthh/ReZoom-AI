@@ -1,15 +1,14 @@
 """
 backend/services/matcher.py
 ----------------------------
-ATS Scoring, Job Description Matcher, and Skill Gap Analysis Engine — ReZoom AI v3
+Unified ATS Compatibility + Job Description Matcher + Skill Gap Analysis Engine — ReZoom AI v4
 
-Design principles:
-1. Centralized Groq AI client (no hardcoded retired models).
-2. Python performs ALL scoring math — no LLM math.
-3. Supports BOTH full Job Description Matching + Skill Gap Analysis AND standalone
-   Resume ATS Audit when no JD is supplied.
-4. Returns honest, transparent estimates with explicit disclaimer that ATS scores
-   are heuristic estimates, not guarantees of passing employer screening systems.
+Computes:
+1. Standalone ATS compatibility score (structure, formatting, completeness, depth)
+2. Job description match score (weighted keyword & skill overlap + alias matching + experience/education relevance)
+3. Detailed resume quality analysis (formatting issues, weak sections, missing information, keyword optimization, content improvements)
+4. Explicit job description comparison (required skills, found skills, missing skills, relevant experience)
+5. Strengths & weaknesses lists with transparent heuristic disclaimers.
 """
 
 import json
@@ -22,7 +21,7 @@ from services.ai_client import AIServiceError, chat_json
 logger = logging.getLogger("rezoom.matcher")
 
 ATS_DISCLAIMER = (
-    "Estimate Notice: ATS compatibility scores are algorithmic estimates based on "
+    "Estimate Notice: ATS compatibility and match scores are algorithmic estimates based on "
     "keyword matching, section structure, and experience heuristics—not guarantees "
     "of passing an employer's screening system."
 )
@@ -116,7 +115,8 @@ def _term_found(term: str, text: str) -> tuple[bool, str]:
     return False, "none"
 
 
-def _extract_jd_requirements(job_desc: str) -> dict:
+def _extract_jd_requirements(job_desc: str, job_title: str = "") -> dict:
+    title_hint = f"Target Job Title: {job_title}\n" if job_title.strip() else ""
     prompt = (
         "You are a strict data-extraction bot. "
         "Read the Job Description below and extract ONLY what is explicitly "
@@ -124,18 +124,19 @@ def _extract_jd_requirements(job_desc: str) -> dict:
         "Return EXACT JSON:\n"
         "{\n"
         '  "jd_req_years": <integer — minimum years of experience, 0 if fresher/unspecified>,\n'
+        '  "jd_req_education": "<short degree/education expectation or empty string>",\n'
         '  "jd_keywords": [<up to 12 core domain concepts e.g. "Agile", "Microservices">],\n'
         '  "jd_skills":   [<up to 18 hard tools/languages e.g. "Python", "AWS", "C++">],\n'
         '  "role_focus":  "<short role title or focus area>"\n'
         "}\n\n"
-        f"Job Description:\n{job_desc[:7000]}"
+        f"{title_hint}Job Description:\n{job_desc[:7000]}"
     )
 
     parsed = chat_json(
         system_prompt="Output pure JSON only. No markdown fences. No preamble.",
         user_prompt=prompt,
         temperature=0.0,
-        max_tokens=700,
+        max_tokens=750,
     )
 
     try:
@@ -145,9 +146,10 @@ def _extract_jd_requirements(job_desc: str) -> dict:
 
     return {
         "jd_req_years": max(0, req_years),
+        "jd_req_education": str(parsed.get("jd_req_education") or "").strip(),
         "jd_keywords": [str(k).strip() for k in (parsed.get("jd_keywords") or []) if str(k).strip()],
         "jd_skills": [str(s).strip() for s in (parsed.get("jd_skills") or []) if str(s).strip()],
-        "role_focus": str(parsed.get("role_focus") or "").strip(),
+        "role_focus": str(parsed.get("role_focus") or job_title or "").strip(),
     }
 
 
@@ -183,66 +185,138 @@ def _richness_bonus(resume: dict) -> float:
 
 
 def _audit_structure(resume: dict) -> dict:
-    """Evaluate formatting, contact completeness, weak sections, and quantitative signal."""
-    violations: list[str] = []
+    """Evaluate formatting, missing info, weak sections, strengths, and quantitative signal."""
+    formatting_issues: list[str] = []
+    missing_information: list[str] = []
     weak_sections: list[dict] = []
     recommendations: list[str] = []
+    strengths: list[str] = []
     fmt_pts = 15.0
 
-    def _non_empty(key: str) -> bool:
+    def _has_entries(key: str) -> bool:
         val = resume.get(key)
-        return isinstance(val, list) and len(val) > 0
+        if not isinstance(val, list):
+            return False
+        return any(
+            isinstance(item, dict) and any(str(v or "").strip() for v in item.values())
+            for item in val
+        )
 
-    if not (resume.get("name") or "").strip() or not (resume.get("email") or "").strip():
-        fmt_pts -= 3.0
-        violations.append("CONTACT: Full name or email address is missing.")
-        weak_sections.append({"section": "Personal Info", "issue": "Missing name or email", "severity": "high"})
+    if not (resume.get("name") or "").strip():
+        fmt_pts -= 2.0
+        missing_information.append("Full name is missing from Personal Information.")
+        formatting_issues.append("Header lacks a candidate full name.")
+    if not (resume.get("email") or "").strip():
+        fmt_pts -= 2.0
+        missing_information.append("Email address is missing.")
+        formatting_issues.append("Contact header lacks an email address.")
+    if not (resume.get("phone") or "").strip() and not (resume.get("linkedin") or "").strip():
+        missing_information.append("Neither phone number nor LinkedIn profile URL is listed.")
 
-    if not _non_empty("education"):
-        fmt_pts -= 4.0
-        violations.append("FORMATTING: 'Education' section is missing or empty.")
+    if (resume.get("name") or "").strip() and (resume.get("email") or "").strip():
+        strengths.append("Contact header includes clear candidate identity and email.")
+
+    if not _has_entries("education"):
+        fmt_pts -= 3.5
+        formatting_issues.append("Education section is missing or empty.")
+        missing_information.append("No education credentials listed.")
         weak_sections.append({"section": "Education", "issue": "No education entries found", "severity": "medium"})
+    else:
+        strengths.append("Structured education history is present.")
 
-    if not _non_empty("experience"):
+    if not _has_entries("experience"):
         fmt_pts -= 4.0
-        violations.append("FORMATTING: 'Work Experience' section is missing or empty.")
+        formatting_issues.append("Work Experience section is missing or empty.")
+        missing_information.append("No work experience entries listed.")
         weak_sections.append({"section": "Work Experience", "issue": "No work experience entries", "severity": "high"})
+    else:
+        strengths.append("Work experience entries are structured clearly.")
 
-    if not _non_empty("tech_skills"):
-        fmt_pts -= 4.0
-        violations.append("FORMATTING: 'Skills' section is missing or empty.")
+    if not _has_entries("tech_skills"):
+        fmt_pts -= 3.5
+        formatting_issues.append("Technical Skills section is missing or empty.")
+        missing_information.append("No categorized technical skills found.")
         weak_sections.append({"section": "Skills", "issue": "No technical skills listed", "severity": "high"})
+    else:
+        strengths.append("Technical skills are grouped for ATS parsing.")
 
     summary = (resume.get("summary") or "").strip()
     if len(summary) < 30:
-        weak_sections.append({"section": "Professional Summary", "issue": "Summary is missing or under 30 characters", "severity": "medium"})
+        missing_information.append("Professional Summary is missing or under 30 characters.")
+        weak_sections.append({"section": "Professional Summary", "issue": "Summary is missing or too brief", "severity": "medium"})
         recommendations.append("Add a concise 2–3 sentence professional summary highlighting your domain focus and strengths.")
+    else:
+        strengths.append("Professional summary establishes context upfront.")
 
-    exp_list = resume.get("experience") or []
+    exp_list = [e for e in (resume.get("experience") or []) if isinstance(e, dict) and (e.get("company") or e.get("role") or e.get("description"))]
     has_numbers = False
     for entry in exp_list:
-        if isinstance(entry, dict):
-            desc = (entry.get("description") or "").strip()
-            if re.search(r"\d+%|\$\d+|\d+\+", desc):
-                has_numbers = True
-            if len(desc) < 40:
-                weak_sections.append(
-                    {
-                        "section": f"Experience ({entry.get('company') or 'Role'})",
-                        "issue": "Role description is brief; consider expanding key responsibilities and outcomes.",
-                        "severity": "medium",
-                    }
-                )
-    if exp_list and not has_numbers:
+        desc = (entry.get("description") or "").strip()
+        if re.search(r"\d+%|\$\d+|\d+\+|\d+x", desc, flags=re.IGNORECASE):
+            has_numbers = True
+        if len(desc) < 40:
+            weak_sections.append(
+                {
+                    "section": f"Experience ({entry.get('company') or entry.get('role') or 'Role'})",
+                    "issue": "Role description is brief; consider expanding key responsibilities and measurable outcomes.",
+                    "severity": "medium",
+                }
+            )
+    if exp_list and has_numbers:
+        strengths.append("Experience bullets include measurable impact or numeric scope.")
+    elif exp_list:
         recommendations.append(
             "Where accurate, quantify outcomes in your experience bullets (e.g., latency reduced, users served, cycle time saved)."
         )
 
     return {
         "fmt_pts": max(0.0, fmt_pts),
-        "violations": violations,
+        "formatting_issues": formatting_issues,
+        "missing_information": missing_information,
         "weak_sections": weak_sections,
         "recommendations": recommendations,
+        "strengths": strengths,
+    }
+
+
+def _evaluate_education_relevance(resume: dict, req_education: str = "") -> dict:
+    edu_entries = [
+        e for e in (resume.get("education") or [])
+        if isinstance(e, dict) and ((e.get("university") or "").strip() or (e.get("degree") or "").strip())
+    ]
+    degrees = [
+        " — ".join(p for p in [e.get("degree"), e.get("university")] if p)
+        for e in edu_entries
+    ]
+    if not edu_entries:
+        return {
+            "score_pct": 0 if req_education else 20,
+            "has_education": False,
+            "degrees": [],
+            "required": req_education,
+            "summary": "No formal education entries recorded in this resume.",
+        }
+
+    if not req_education:
+        return {
+            "score_pct": 90,
+            "has_education": True,
+            "degrees": degrees,
+            "required": "",
+            "summary": f"{len(edu_entries)} education credential(s) documented.",
+        }
+
+    edu_blob = json.dumps(edu_entries, ensure_ascii=False).lower()
+    req_tokens = [t for t in re.findall(r"[a-z0-9+.#]+", req_education.lower()) if len(t) > 2]
+    matched = [t for t in req_tokens if t in edu_blob]
+    ratio = (len(matched) / len(req_tokens)) if req_tokens else 1.0
+    score_pct = max(55, min(100, int(round(55 + ratio * 45))))
+    return {
+        "score_pct": score_pct,
+        "has_education": True,
+        "degrees": degrees,
+        "required": req_education,
+        "summary": f"Matches {len(matched)}/{len(req_tokens)} education signals against '{req_education}'." if req_tokens else "Education credentials present.",
     }
 
 
@@ -260,66 +334,97 @@ def _find_relevant_experience(resume: dict, jd_terms: list[str]) -> list[dict]:
                 {
                     "index": idx,
                     "company": entry.get("company") or entry.get("role") or f"Role {idx + 1}",
-                    "matched_terms": hits[:8],
+                    "role": entry.get("role") or "",
+                    "matched_terms": hits[:10],
                 }
             )
     return relevant
 
 
-def calculate_match(resume_data, job_desc: str, filename: str = "resume") -> dict:
+def _compute_ats_score(resume: dict, audit: dict, richness: float) -> int:
+    fmt_pts = audit["fmt_pts"]
+    exp_count = len([e for e in (resume.get("experience") or []) if isinstance(e, dict) and (e.get("company") or e.get("description"))])
+    proj_count = len([p for p in (resume.get("projects") or []) if isinstance(p, dict) and p.get("name")])
+    skill_count = len([s for s in (resume.get("tech_skills") or []) if isinstance(s, dict) and s.get("skills")])
+
+    completeness_pts = min(40.0, (exp_count * 12.0) + (proj_count * 6.0) + (skill_count * 6.0))
+    summary_pts = 15.0 if len((resume.get("summary") or "").strip()) >= 40 else 5.0
+    quant_pts = 15.0 if any("measurable impact" in s.lower() for s in audit["strengths"]) else 6.0
+    return max(0, min(100, int(round(fmt_pts + richness + completeness_pts + summary_pts + quant_pts))))
+
+
+def calculate_match(resume_data, job_desc: str, filename: str = "resume", job_title: str = "") -> dict:
     """
-    Comprehensive ATS compatibility + Job Description Matcher + Skill Gap Analysis.
+    Unified ATS compatibility + Job Description Matcher + Skill Gap Analysis.
     Works with OR without a Job Description.
     """
     resume = _safe_parse_resume(resume_data)
     audit = _audit_structure(resume)
     fmt_pts = audit["fmt_pts"]
-    violations = list(audit["violations"])
+    richness = _richness_bonus(resume)
+
+    formatting_issues = list(audit["formatting_issues"])
+    missing_information = list(audit["missing_information"])
     weak_sections = list(audit["weak_sections"])
     recommendations = list(audit["recommendations"])
+    strengths = list(audit["strengths"])
+    violations = list(formatting_issues)
 
+    ats_score = _compute_ats_score(resume, audit, richness)
     clean_jd = (job_desc or "").strip()
+    clean_title = (job_title or "").strip()
 
-    # Standalone ATS audit mode when no JD is supplied
+    # Standalone ATS-only mode when no JD is supplied
     if len(clean_jd) < 15:
-        richness = _richness_bonus(resume)
-        exp_count = len(resume.get("experience") or [])
-        proj_count = len(resume.get("projects") or [])
-        skill_count = len(resume.get("tech_skills") or [])
-
-        completeness_pts = min(40.0, (exp_count * 12.0) + (proj_count * 6.0) + (skill_count * 6.0))
-        summary_pts = 15.0 if len((resume.get("summary") or "").strip()) >= 40 else 5.0
-        quant_pts = 15.0 if not any("quantify" in r.lower() for r in recommendations) else 6.0
-        standalone_score = max(0, min(100, int(round(fmt_pts + richness + completeness_pts + summary_pts + quant_pts))))
-
+        edu_rel = _evaluate_education_relevance(resume)
+        exp_count = len([e for e in (resume.get("experience") or []) if isinstance(e, dict) and (e.get("company") or e.get("description"))])
         recommendations.append(
-            "Paste a target Job Description to unlock keyword alignment, match percentage, and skill gap analysis."
+            "Paste a target Job Description above to unlock job match percentage, required vs. found skills, and skill gap analysis."
         )
-
         return {
             "mode": "ats_audit",
-            "score": standalone_score,
+            "job_title": clean_title or "General ATS Compatibility Audit",
+            "role_focus": clean_title or "General ATS Compatibility Audit",
+            "score": ats_score,
+            "ats_score": ats_score,
+            "jd_match_score": None,
             "breakdown": {
                 "formatting": round((fmt_pts / 15.0) * 100),
                 "keywords": None,
                 "experience": round(min(100, exp_count * 35)),
-                "content_depth": round(min(100, ((richness + summary_pts) / 20.0) * 100)),
+                "education": edu_rel["score_pct"],
+                "content_depth": round(min(100, ((richness + (15.0 if len((resume.get("summary") or "").strip()) >= 40 else 5.0)) / 20.0) * 100)),
             },
+            "required_skills": [],
             "matched_keywords": [],
             "matched_skills": [],
+            "relevant_skills": [],
             "missing_keywords": [],
             "missing_skills": [],
+            "missing_concepts": [],
             "keyword_coverage_pct": None,
-            "rule_violations": violations,
+            "experience_relevance": {
+                "score_pct": round(min(100, exp_count * 35)),
+                "estimated_years": float(exp_count),
+                "required_years": 0,
+                "summary": f"{exp_count} experience entry/entries evaluated without a target JD.",
+                "matching_roles": [],
+            },
+            "education_relevance": edu_rel,
+            "formatting_issues": formatting_issues,
+            "missing_information": missing_information,
             "weak_sections": weak_sections,
+            "rule_violations": violations,
             "relevant_experience": [],
+            "keyword_optimization_opportunities": [],
             "recommendations": recommendations,
+            "strengths": strengths,
             "disclaimer": ATS_DISCLAIMER,
         }
 
-    # Full Job Description Match Mode
+    # Full JD Match + ATS Analysis
     try:
-        jd = _extract_jd_requirements(clean_jd)
+        jd = _extract_jd_requirements(clean_jd, job_title=clean_title)
     except AIServiceError:
         raise
     except Exception as exc:
@@ -327,8 +432,10 @@ def calculate_match(resume_data, job_desc: str, filename: str = "resume") -> dic
         raise AIServiceError("Failed to analyze the job description.", code="JD_EXTRACTION_FAILED") from exc
 
     req_years = jd["jd_req_years"]
+    req_edu = jd["jd_req_education"]
     jd_kws = jd["jd_keywords"]
     jd_skills = jd["jd_skills"]
+    required_skills_all = list(dict.fromkeys(jd_skills + jd_kws))
     jd_has_content = (len(jd_kws) + len(jd_skills)) > 0
 
     resume_text_lower = json.dumps(resume, ensure_ascii=False).lower()
@@ -337,6 +444,7 @@ def calculate_match(resume_data, job_desc: str, filename: str = "resume") -> dic
     unmatched_kws: list[str] = []
     matched_skills: list[str] = []
     unmatched_skills: list[str] = []
+    alias_matches: list[tuple[str, str]] = []
     missing_keywords_labels: list[str] = []
 
     score = fmt_pts
@@ -356,6 +464,8 @@ def calculate_match(resume_data, job_desc: str, filename: str = "resume") -> dic
                 if found:
                     matched_kws.append(kw)
                     earned_w_kws += w_kws[i] * (1.0 if mtype == "exact" else 0.80)
+                    if mtype == "alias":
+                        alias_matches.append((kw, "alias"))
                 else:
                     unmatched_kws.append(kw)
                     missing_keywords_labels.append(f"Concept: {kw}")
@@ -371,6 +481,8 @@ def calculate_match(resume_data, job_desc: str, filename: str = "resume") -> dic
                 if found:
                     matched_skills.append(sk)
                     earned_w_sks += w_sks[i] * (1.0 if mtype == "exact" else 0.80)
+                    if mtype == "alias":
+                        alias_matches.append((sk, "alias"))
                 else:
                     unmatched_skills.append(sk)
                     missing_keywords_labels.append(f"Skill: {sk}")
@@ -402,7 +514,6 @@ def calculate_match(resume_data, job_desc: str, filename: str = "resume") -> dic
     if exp_violation:
         violations.append(exp_violation)
 
-    richness = _richness_bonus(resume)
     score += richness
 
     raw_score = score
@@ -438,24 +549,47 @@ def calculate_match(resume_data, job_desc: str, filename: str = "resume") -> dic
     if raw_score >= 100 and (len(missing_keywords_labels) > 0 or exp_violation):
         raw_score = 95.0
 
-    final_score = max(0, min(100, int(round(raw_score))))
+    jd_match_score = max(0, min(100, int(round(raw_score))))
     coverage_pct = round((total_matched / total_req) * 100) if total_req > 0 else 0
+
+    relevant_skills = list(dict.fromkeys(matched_skills + matched_kws))
+    relevant_exp = _find_relevant_experience(resume, required_skills_all)
+    edu_rel = _evaluate_education_relevance(resume, req_edu)
+
+    keyword_ops: list[str] = []
+    for term, _ in alias_matches[:4]:
+        keyword_ops.append(
+            f"Exact Terminology: You matched '{term}' via an alias; include the exact JD phrasing '{term}' if accurate for stricter keyword filters."
+        )
+    if unmatched_kws:
+        keyword_ops.append(
+            f"Surface genuine experience with {', '.join(unmatched_kws[:4])} in your summary or role bullets where truthful."
+        )
 
     if unmatched_skills:
         recommendations.append(
-            f"Skill Gap: The role lists {', '.join(unmatched_skills[:5])}. Only add skills you genuinely possess or have used in projects; avoid fabricating qualifications."
+            f"Skill Gap: The role lists {', '.join(unmatched_skills[:5])}. Only add skills you genuinely possess or have applied in projects; never fabricate qualifications."
         )
-    if unmatched_kws:
-        recommendations.append(
-            f"Domain Framing: Consider reflecting genuine experience related to {', '.join(unmatched_kws[:4])} in your summary or project bullets if applicable."
-        )
+    if relevant_skills:
+        strengths.append(f"Matched {len(relevant_skills)} of {total_req} required skills & domain terms ({coverage_pct}% coverage).")
+    if relevant_exp:
+        strengths.append(f"{len(relevant_exp)} work experience role(s) directly align with target job terms.")
 
-    relevant_exp = _find_relevant_experience(resume, jd_kws + jd_skills)
+    exp_rel_pct = round((exp_pts / 20.0) * 100)
+    exp_summary = (
+        f"Estimated ~{estimated_years:.1f} yr(s) vs ~{req_years} yr(s) requested."
+        if req_years > 0
+        else f"~{estimated_years:.1f} yr(s) across {len(experience_list)} role(s); no minimum tenure stated in JD."
+    )
+
+    resolved_title = clean_title or jd["role_focus"] or filename
 
     logger.info(
-        "[ATS] file='%s' score=%d coverage=%d%% matched=%d/%d",
+        "[ATS+JD] file='%s' title='%s' ats=%d jd_match=%d coverage=%d%% matched=%d/%d",
         filename,
-        final_score,
+        resolved_title,
+        ats_score,
+        jd_match_score,
         coverage_pct,
         total_matched,
         total_req,
@@ -463,23 +597,41 @@ def calculate_match(resume_data, job_desc: str, filename: str = "resume") -> dic
 
     return {
         "mode": "jd_match",
-        "role_focus": jd["role_focus"],
-        "score": final_score,
+        "job_title": resolved_title,
+        "role_focus": resolved_title,
+        "score": jd_match_score,
+        "ats_score": ats_score,
+        "jd_match_score": jd_match_score,
         "breakdown": {
             "formatting": round((fmt_pts / 15.0) * 100),
             "keywords": coverage_pct,
-            "experience": round((exp_pts / 20.0) * 100),
+            "experience": exp_rel_pct,
+            "education": edu_rel["score_pct"],
             "content_depth": round((richness / 5.0) * 100),
         },
+        "required_skills": required_skills_all,
         "matched_keywords": matched_kws,
         "matched_skills": matched_skills,
+        "relevant_skills": relevant_skills,
         "missing_keywords": missing_keywords_labels,
         "missing_skills": unmatched_skills,
         "missing_concepts": unmatched_kws,
         "keyword_coverage_pct": coverage_pct,
-        "rule_violations": violations,
+        "experience_relevance": {
+            "score_pct": exp_rel_pct,
+            "estimated_years": estimated_years,
+            "required_years": req_years,
+            "summary": exp_summary,
+            "matching_roles": relevant_exp,
+        },
+        "education_relevance": edu_rel,
+        "formatting_issues": formatting_issues,
+        "missing_information": missing_information,
         "weak_sections": weak_sections,
+        "rule_violations": violations,
         "relevant_experience": relevant_exp,
+        "keyword_optimization_opportunities": keyword_ops,
         "recommendations": recommendations,
+        "strengths": strengths,
         "disclaimer": ATS_DISCLAIMER,
     }

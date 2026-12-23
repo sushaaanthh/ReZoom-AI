@@ -2,8 +2,8 @@
  * ReZoom AI — Authenticated Career Studio Workspace Controller
  */
 
-import { api, getAuthToken, setAuthToken } from './api.js';
-import { renderAnalyzerView, renderAnalyticsView, renderOptimizerView } from './ai_views.js';
+import { api, setAuthToken } from './api.js';
+import { renderJDMatcherView, renderOptimizerView, renderSparklineSVG } from './ai_views.js';
 import { ResumeBuilderController, createEmptyResumeData } from './builder.js';
 import { ICONS } from './icons.js';
 import {
@@ -21,17 +21,17 @@ const NAV_ITEMS = [
   { id: 'resumes', label: 'My Resumes', icon: ICONS.resumes },
   { id: 'builder', label: 'Resume Builder', icon: ICONS.builder },
   { id: 'optimizer', label: 'AI Optimizer', icon: ICONS.optimizer },
-  { id: 'ats', label: 'ATS Analyzer', icon: ICONS.ats },
   { id: 'matcher', label: 'JD Matcher', icon: ICONS.matcher },
   { id: 'templates', label: 'Resume Templates', icon: ICONS.templates },
-  { id: 'analytics', label: 'Analytics', icon: ICONS.analytics },
   { id: 'settings', label: 'Settings', icon: ICONS.settings },
 ];
 
 const TAB_ALIAS = {
   maker: 'builder',
   match: 'matcher',
-  score: 'ats',
+  score: 'matcher',
+  ats: 'matcher',
+  analytics: 'overview',
 };
 
 const state = {
@@ -43,6 +43,9 @@ const state = {
   resumeSearch: '',
   resumeSort: 'updated',
   builderCtrl: null,
+  pendingAnalysisId: null,
+  pendingMatcherSubTab: 'workspace',
+  pendingMatcherFile: null,
 };
 
 /* ==========================================================================
@@ -445,33 +448,31 @@ async function navigateTo(viewId) {
         },
       });
       break;
-    case 'ats':
-      renderAnalyzerView(targetView, {
-        mode: 'ats',
+    case 'matcher': {
+      const initAid = state.pendingAnalysisId;
+      const initSub = state.pendingMatcherSubTab;
+      const initFile = state.pendingMatcherFile;
+      state.pendingAnalysisId = null;
+      state.pendingMatcherSubTab = 'workspace';
+      state.pendingMatcherFile = null;
+      renderJDMatcherView(targetView, {
         resumes: state.resumes.filter((r) => r.status === 'active'),
         activeResumeId: state.activeResumeId,
+        initialAnalysisId: initAid,
+        initialSubTab: initSub,
+        pendingParsedFile: initFile,
         onAnalysisComplete: async () => {
           await refreshResumes();
           await refreshNotifications();
         },
-      });
-      break;
-    case 'matcher':
-      renderAnalyzerView(targetView, {
-        mode: 'matcher',
-        resumes: state.resumes.filter((r) => r.status === 'active'),
-        activeResumeId: state.activeResumeId,
-        onAnalysisComplete: async () => {
-          await refreshResumes();
-          await refreshNotifications();
+        onConsentChanged: (updatedUser) => {
+          if (updatedUser) state.user = updatedUser;
         },
       });
       break;
+    }
     case 'templates':
       renderTemplatesGalleryView();
-      break;
-    case 'analytics':
-      await renderAnalyticsView(targetView);
       break;
     case 'settings':
       await renderSettingsView();
@@ -483,195 +484,195 @@ async function navigateTo(viewId) {
 }
 
 /* ==========================================================================
-   1. OVERVIEW VIEW (Real Data Only)
+   1. SIMPLIFIED OVERVIEW (Clean Product Home Focused on Resume Analysis)
    ========================================================================== */
 async function renderOverviewView() {
   const root = document.getElementById('view-overview');
-  root.innerHTML = `<div class="kpi-grid">${[1, 2, 3, 4].map(() => '<div class="kpi-card"><div class="skeleton" style="height:60px;"></div></div>').join('')}</div>`;
+  root.innerHTML = `<div class="panel" style="padding:24px;"><div class="skeleton" style="height:28px;width:45%;"></div><div class="skeleton mt-3" style="height:120px;"></div></div>`;
 
-  let analytics;
+  let feed;
   try {
-    analytics = await api.analytics();
+    feed = await api.analytics();
   } catch (err) {
     root.innerHTML = `<div class="panel" style="padding:24px;"><p class="text-accent">${escapeHtml(err.message)}</p></div>`;
     return;
   }
 
-  const s = analytics.summary;
-  const recentDocs = state.resumes.slice(0, 4);
-  const trend = analytics.activity_trend || [];
-  const recs = analytics.recent_recommendations || [];
-  const recentEvents = analytics.recent_activity || [];
+  const recentAnalyses = feed.recent_analyses || [];
+  const recs = feed.recent_recommendations || [];
+  const recentActivity = feed.recent_activity || [];
+  const firstName = (state.user?.name || 'there').split(' ')[0];
 
   root.innerHTML = `
-    ${
-      state.resumes.length === 0
-        ? `
-      <div class="panel ambient-zone mb-6" style="padding:26px;border-left:4px solid var(--accent);">
-        <span class="eyebrow"><span class="eyebrow-dot"></span> ONBOARDING</span>
-        <h2 class="font-display mt-2" style="font-size:2rem;">Start Your First Resume</h2>
-        <p class="text-sm text-secondary mt-2" style="max-width:620px;">
-          Create a blank structured resume in the Split-Screen Builder or import an existing text-based PDF. All analytics and recommendations will populate automatically from your real activity.
-        </p>
-        <div class="flex gap-2 mt-4" style="flex-wrap:wrap;">
-          <button type="button" class="btn btn-primary magnetic" id="ov-create-first">Create Blank Resume</button>
+    <div class="panel ambient-zone mb-6" style="padding:28px;">
+      <div class="flex items-center justify-between gap-4" style="flex-wrap:wrap;">
+        <div>
+          <span class="eyebrow"><span class="eyebrow-dot"></span> CAREER STUDIO HOME</span>
+          <h2 class="font-display mt-2" style="font-size:2.6rem;">Welcome back, ${escapeHtml(firstName)}</h2>
+          <p class="text-sm text-secondary mt-2" style="max-width:620px;">
+            Upload a resume → Add a job description → Understand your compatibility → Improve your chances.
+          </p>
+        </div>
+        <div class="flex gap-2" style="flex-wrap:wrap;">
+          <button type="button" class="btn btn-primary magnetic" id="ov-open-matcher">Open JD Matcher</button>
           <label class="btn btn-outline" style="cursor:pointer;">
-            Import PDF Resume
-            <input type="file" id="ov-import-pdf" accept=".pdf" class="sr-only">
+            Upload Resume (PDF)
+            <input type="file" id="ov-upload-pdf" accept=".pdf" class="sr-only">
           </label>
         </div>
-        <div id="ov-stage-host"></div>
+      </div>
+      <div id="ov-stage-host"></div>
+    </div>
+
+    ${
+      recentAnalyses.length === 0
+        ? `
+      <div class="panel-subtle" style="padding:44px 28px;text-align:center;">
+        <span class="badge badge-accent mb-3">Ready to Begin</span>
+        <h3 class="font-display" style="font-size:2rem;">Run Your First Resume Analysis</h3>
+        <p class="text-sm text-secondary mt-2" style="max-width:520px;margin:8px auto 20px;">
+          You haven't analysed a resume yet. Upload a PDF above or open JD Matcher to evaluate your ATS structure, job description match percentage, and missing skills.
+        </p>
+        <div class="flex gap-2" style="justify-content:center;flex-wrap:wrap;">
+          <button type="button" class="btn btn-primary magnetic" id="ov-empty-start">Start First Analysis</button>
+          <button type="button" class="btn btn-outline" id="ov-empty-builder">Draft in Resume Builder</button>
+        </div>
       </div>
     `
-        : ''
-    }
-
-    <div class="kpi-grid">
-      <div class="kpi-card">
-        <div class="kpi-label">TOTAL RESUMES CREATED</div>
-        <div class="kpi-value tabular">${s.total_resumes}</div>
-        <div class="kpi-sub">${s.active_resumes} active in workspace</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label">OPTIMIZATION ACTIVITY</div>
-        <div class="kpi-value tabular">${s.optimizations_count}</div>
-        <div class="kpi-sub">${s.exports_count} exported files</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label">AVERAGE ATS SCORE</div>
-        <div class="kpi-value tabular text-accent">${s.average_ats_score != null ? `${s.average_ats_score}%` : '—'}</div>
-        <div class="kpi-sub">${s.analyses_count ? `Across ${s.analyses_count} real scan(s)` : 'Run an ATS scan to score'}</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label">RESUME COMPLETION</div>
-        <div class="kpi-value tabular">${s.average_completion_pct}%</div>
-        <div class="kpi-sub">Average section completeness</div>
-      </div>
-    </div>
-
-    <div class="panel mb-6" style="padding:18px 20px;">
-      <div class="flex items-center justify-between" style="flex-wrap:wrap;gap:12px;">
-        <strong class="text-sm">Quick Actions</strong>
-        <div class="flex gap-2" style="flex-wrap:wrap;">
-          <button type="button" class="btn btn-primary btn-sm magnetic" id="qa-new-resume">+ New Resume</button>
-          <button type="button" class="btn btn-outline btn-sm" id="qa-open-builder">Open Builder</button>
-          <button type="button" class="btn btn-outline btn-sm" id="qa-open-ats">Run ATS Audit</button>
-          <button type="button" class="btn btn-outline btn-sm" id="qa-open-matcher">Match Job Description</button>
+        : `
+      <div class="grid-2 mb-4">
+        <div class="panel" style="padding:20px;">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="font-display" style="font-size:1.5rem;">Recent ATS &amp; Job Match Scores</h3>
+            <button type="button" class="btn btn-ghost btn-sm" id="ov-view-matcher-all">Open JD Matcher</button>
+          </div>
+          <div class="grid-2 mb-3">
+            <div class="panel-subtle" style="padding:14px;">
+              <div class="text-xs text-muted">LATEST ATS SCORE</div>
+              <div class="font-display tabular" style="font-size:2.2rem;">${recentAnalyses[0].ats_score}%</div>
+              <div class="text-xs text-muted">${escapeHtml(recentAnalyses[0].resume_label)}</div>
+            </div>
+            <div class="panel-subtle" style="padding:14px;">
+              <div class="text-xs text-muted">LATEST JD MATCH</div>
+              <div class="font-display tabular text-accent" style="font-size:2.2rem;">${recentAnalyses[0].jd_match_score != null ? `${recentAnalyses[0].jd_match_score}%` : '—'}</div>
+              <div class="text-xs text-muted">${escapeHtml(recentAnalyses[0].job_title)}</div>
+            </div>
+          </div>
+          ${
+            recentAnalyses.length >= 2
+              ? renderSparklineSVG(
+                  [...recentAnalyses]
+                    .reverse()
+                    .map((a) => ({ score: a.jd_match_score ?? a.ats_score, label: a.job_title }))
+                )
+              : '<p class="text-xs text-muted">Run one more analysis to display your score progression line.</p>'
+          }
         </div>
-      </div>
-    </div>
 
-    <div class="grid-2">
-      <div class="panel" style="padding:20px;">
-        <div class="flex justify-between items-center mb-3">
-          <h3 class="font-display" style="font-size:1.5rem;">Recent Documents</h3>
-          <button type="button" class="btn btn-ghost btn-sm" id="ov-all-resumes">View All</button>
-        </div>
-        ${
-          recentDocs.length
-            ? recentDocs
-                .map(
-                  (r) => `
-                <div class="entry-card flex justify-between items-center gap-2">
-                  <div>
-                    <strong class="text-sm">${escapeHtml(r.title)}</strong>
-                    <div class="text-xs text-muted mt-1">
-                      ${escapeHtml(r.template)} · ${r.completion_pct}% complete · Updated ${new Date(r.updated_at).toLocaleDateString()}
-                    </div>
-                  </div>
-                  <div class="flex items-center gap-2">
-                    ${r.last_ats_score != null ? `<span class="badge badge-accent tabular">${r.last_ats_score}%</span>` : ''}
-                    <button type="button" class="btn btn-outline btn-sm" data-open-rid="${r.id}">Edit</button>
-                  </div>
+        <div class="panel" style="padding:20px;">
+          <h3 class="font-display mb-3" style="font-size:1.5rem;">Recent Individual Analyses</h3>
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            ${recentAnalyses
+              .slice(0, 4)
+              .map(
+                (a) => `
+              <div class="entry-card flex justify-between items-center gap-2" style="margin-bottom:0;">
+                <div style="min-width:0;">
+                  <strong class="text-sm" style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(a.job_title)}</strong>
+                  <span class="text-xs text-muted">${escapeHtml(a.resume_label)} · ${new Date(a.created_at).toLocaleDateString()}</span>
                 </div>
-              `
-                )
-                .join('')
-            : '<p class="text-sm text-muted">No documents yet. Create one above to get started.</p>'
-        }
+                <div class="flex items-center gap-2">
+                  <span class="badge tabular">ATS ${a.ats_score}%</span>
+                  ${a.jd_match_score != null ? `<span class="badge badge-accent tabular">${a.jd_match_score}%</span>` : ''}
+                  <button type="button" class="btn btn-outline btn-sm" data-open-analysis-id="${a.id}">Inspect</button>
+                </div>
+              </div>
+            `
+              )
+              .join('')}
+          </div>
+        </div>
       </div>
 
-      <div class="panel" style="padding:20px;">
-        <h3 class="font-display mb-3" style="font-size:1.5rem;">Usage &amp; Activity Trend</h3>
-        ${
-          trend.length
-            ? renderActivityBars(trend)
-            : '<div class="panel-subtle" style="padding:24px;text-align:center;"><p class="text-sm text-muted">No workspace activity recorded yet. Editing, scanning, or exporting resumes will appear here.</p></div>'
-        }
-      </div>
-    </div>
+      <div class="grid-2">
+        <div class="panel" style="padding:20px;">
+          <h3 class="font-display mb-3" style="font-size:1.5rem;">Latest Recommendations</h3>
+          ${
+            recs.length
+              ? `<ul style="padding-left:18px;display:flex;flex-direction:column;gap:8px;" class="text-sm text-secondary">${recs
+                  .map((r) => `<li>${escapeHtml(r)}</li>`)
+                  .join('')}</ul>`
+              : '<p class="text-sm text-muted">No recommendations recorded from your latest scan.</p>'
+          }
+        </div>
 
-    <div class="grid-2 mt-4">
-      <div class="panel" style="padding:20px;">
-        <h3 class="font-display mb-3" style="font-size:1.5rem;">Recent AI Recommendations</h3>
-        ${
-          recs.length
-            ? `<ul style="padding-left:18px;display:flex;flex-direction:column;gap:8px;" class="text-sm text-secondary">${recs
-                .map((r) => `<li>${escapeHtml(r)}</li>`)
-                .join('')}</ul>`
-            : '<p class="text-sm text-muted">Run an ATS Analysis or AI Optimization to generate recommendations tailored to your resume.</p>'
-        }
+        <div class="panel" style="padding:20px;">
+          <h3 class="font-display mb-3" style="font-size:1.5rem;">Recent Analysis Activity</h3>
+          ${
+            recentActivity.length
+              ? `<div style="display:flex;flex-direction:column;gap:8px;">${recentActivity
+                  .slice(0, 5)
+                  .map(
+                    (ev) => `
+                    <div class="flex justify-between items-center text-xs" style="padding:6px 0;border-bottom:1px solid var(--border);">
+                      <span><strong>${escapeHtml(ev.event_type.replace(/_/g, ' '))}</strong>${ev.metadata?.role_focus ? ` · ${escapeHtml(ev.metadata.role_focus)}` : ''}${ev.score != null ? ` (${ev.score}%)` : ''}</span>
+                      <span class="text-muted">${new Date(ev.created_at).toLocaleDateString()}</span>
+                    </div>
+                  `
+                  )
+                  .join('')}</div>`
+              : '<p class="text-sm text-muted">No analysis activity yet.</p>'
+          }
+        </div>
       </div>
-
-      <div class="panel" style="padding:20px;">
-        <h3 class="font-display mb-3" style="font-size:1.5rem;">Recent Resume Activity</h3>
-        ${
-          recentEvents.length
-            ? `<div style="display:flex;flex-direction:column;gap:8px;">${recentEvents
-                .slice(0, 6)
-                .map(
-                  (ev) => `
-                  <div class="flex justify-between items-center text-xs" style="padding:6px 0;border-bottom:1px solid var(--border);">
-                    <span><strong>${escapeHtml(ev.event_type.replace(/_/g, ' '))}</strong>${ev.score != null ? ` · Score ${ev.score}%` : ''}</span>
-                    <span class="text-muted">${new Date(ev.created_at).toLocaleString()}</span>
-                  </div>
-                `
-                )
-                .join('')}</div>`
-            : '<p class="text-sm text-muted">No recent events.</p>'
-        }
-      </div>
-    </div>
+    `
+    }
   `;
 
-  root.querySelector('#ov-create-first')?.addEventListener('click', () => createBlankAndOpen());
-  root.querySelector('#qa-new-resume')?.addEventListener('click', () => createBlankAndOpen());
-  root.querySelector('#qa-open-builder')?.addEventListener('click', () => navigateTo('builder'));
-  root.querySelector('#qa-open-ats')?.addEventListener('click', () => navigateTo('ats'));
-  root.querySelector('#qa-open-matcher')?.addEventListener('click', () => navigateTo('matcher'));
-  root.querySelector('#ov-all-resumes')?.addEventListener('click', () => navigateTo('resumes'));
+  root.querySelector('#ov-open-matcher')?.addEventListener('click', () => navigateTo('matcher'));
+  root.querySelector('#ov-view-matcher-all')?.addEventListener('click', () => navigateTo('matcher'));
+  root.querySelector('#ov-empty-start')?.addEventListener('click', () => navigateTo('matcher'));
+  root.querySelector('#ov-empty-builder')?.addEventListener('click', () => navigateTo('builder'));
 
-  root.querySelectorAll('[data-open-rid]').forEach((btn) => {
+  root.querySelectorAll('[data-open-analysis-id]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      state.activeResumeId = btn.dataset.openRid;
-      navigateTo('builder');
+      state.pendingAnalysisId = btn.dataset.openAnalysisId;
+      navigateTo('matcher');
     });
   });
 
-  root.querySelector('#ov-import-pdf')?.addEventListener('change', (e) => {
+  root.querySelector('#ov-upload-pdf')?.addEventListener('change', (e) => {
     const file = e.target.files?.[0];
-    if (file) importPdfIntoNewResume(file, root.querySelector('#ov-stage-host'));
+    if (file) {
+      importPdfToMatcher(file, root.querySelector('#ov-stage-host')).catch(() => {});
+    }
   });
 }
 
-function renderActivityBars(trend) {
-  const maxVal = Math.max(1, ...trend.map((t) => t.count));
-  return `
-    <div style="display:flex;align-items:flex-end;gap:8px;height:140px;padding-top:16px;border-bottom:1px solid var(--border);">
-      ${trend
-        .map((t) => {
-          const pct = Math.max(10, Math.round((t.count / maxVal) * 100));
-          return `
-            <div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;" title="${t.date}: ${t.count} actions">
-              <span class="text-xs tabular text-muted">${t.count}</span>
-              <div style="width:100%;max-width:28px;height:${pct}px;background:var(--accent);border-radius:2px 2px 0 0;"></div>
-              <span class="text-xs text-muted" style="font-size:0.65rem;">${t.date.slice(5)}</span>
-            </div>
-          `;
-        })
-        .join('')}
-    </div>
-  `;
+async function importPdfToMatcher(file, stageHost) {
+  const fd = new FormData();
+  fd.append('file', file);
+  const res = await runStagedTask(stageHost, {
+    title: 'Importing Resume PDF',
+    stages: ['Reading your document', 'Extracting experience and education', 'Preparing JD Matcher'],
+    taskFn: (signal) => api.parsePDF(fd, signal),
+  });
+  if (!res?.data) return;
+  const created = await api.createResume({
+    title: res.data.name ? `${res.data.name} Resume` : file.name.replace(/\.pdf$/i, ''),
+    template: state.user?.preferences?.default_template || 'classic',
+    data: res.data,
+  });
+  await refreshResumes();
+  await refreshNotifications();
+  state.activeResumeId = created.resume.id;
+  state.pendingMatcherFile = {
+    data: res.data,
+    resumeId: created.resume.id,
+    filename: created.resume.title,
+  };
+  showToast('Resume uploaded and saved. Add a job description to analyze compatibility.');
+  navigateTo('matcher');
 }
 
 async function createBlankAndOpen(templateOverride = null) {
@@ -724,7 +725,7 @@ async function importPdfIntoNewResume(file, stageHost) {
 }
 
 /* ==========================================================================
-   2. MY RESUMES VIEW (Search, Filter, Rename, Duplicate, Archive, Delete)
+   2. MY RESUMES VIEW
    ========================================================================== */
 function renderMyResumesView() {
   const root = document.getElementById('view-resumes');
@@ -774,7 +775,7 @@ function renderMyResumesView() {
           <select id="resumes-sort-sel" class="select" style="width:auto;padding:7px 10px;">
             <option value="updated" ${state.resumeSort === 'updated' ? 'selected' : ''}>Last Edited</option>
             <option value="title" ${state.resumeSort === 'title' ? 'selected' : ''}>Title A–Z</option>
-            <option value="ats" ${state.resumeSort === 'ats' ? 'selected' : ''}>Highest ATS Score</option>
+            <option value="ats" ${state.resumeSort === 'ats' ? 'selected' : ''}>Highest Match Score</option>
           </select>
         </div>
       </div>
@@ -795,12 +796,13 @@ function renderMyResumesView() {
                   </div>
                 </div>
                 <p class="text-xs text-muted mt-2">
-                  Last edited ${new Date(r.updated_at).toLocaleString()} · ${r.completion_pct}% complete
-                  ${r.last_ats_score != null ? ` · ATS ${r.last_ats_score}%` : ''}
+                  Last edited ${new Date(r.updated_at).toLocaleString()}
+                  ${r.last_ats_score != null ? ` · Latest Score ${r.last_ats_score}%` : ''}
                 </p>
               </div>
               <div class="flex gap-2" style="flex-wrap:wrap;">
                 <button type="button" class="btn btn-primary btn-sm" data-r-open="${r.id}">Open Builder</button>
+                <button type="button" class="btn btn-outline btn-sm" data-r-match="${r.id}">Analyze</button>
                 <button type="button" class="btn btn-outline btn-sm" data-r-rename="${r.id}">Rename</button>
                 <button type="button" class="btn btn-outline btn-sm" data-r-dup="${r.id}">Duplicate</button>
                 <button type="button" class="btn btn-outline btn-sm" data-r-archive="${r.id}:${r.status}">${r.status === 'archived' ? 'Restore' : 'Archive'}</button>
@@ -843,6 +845,13 @@ function renderMyResumesView() {
     btn.addEventListener('click', () => {
       state.activeResumeId = btn.dataset.rOpen;
       navigateTo('builder');
+    });
+  });
+
+  root.querySelectorAll('[data-r-match]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.activeResumeId = btn.dataset.rMatch;
+      navigateTo('matcher');
     });
   });
 
@@ -993,7 +1002,7 @@ function renderTemplatesGalleryView() {
 }
 
 /* ==========================================================================
-   5. SETTINGS VIEW (Profile, Password, Preferences, Diagnostics, Deletion)
+   5. SETTINGS VIEW
    ========================================================================== */
 async function renderSettingsView() {
   const root = document.getElementById('view-settings');
@@ -1039,7 +1048,7 @@ async function renderSettingsView() {
       </div>
 
       <div class="panel" style="padding:22px;">
-        <h3 class="font-display mb-3" style="font-size:1.5rem;">Workspace &amp; Notification Preferences</h3>
+        <h3 class="font-display mb-3" style="font-size:1.5rem;">Workspace, Privacy &amp; Notifications</h3>
         <div class="flex" style="flex-direction:column;gap:12px;">
           <div class="field">
             <label>Default Resume Template</label>
@@ -1055,6 +1064,10 @@ async function renderSettingsView() {
             </select>
           </div>
           <label class="flex items-center gap-2 text-sm"><input type="checkbox" id="pref-reduced-motion" ${prefs.reduced_motion ? 'checked' : ''}> Reduce interface motion</label>
+          <label class="flex items-center gap-2 text-sm">
+            <input type="checkbox" id="pref-share-anon" ${prefs.share_anonymized_analytics ? 'checked' : ''}>
+            <span>Share anonymised compatibility metrics for Platform Insights (opt-in, no PII)</span>
+          </label>
           <hr style="border:none;border-top:1px solid var(--border);">
           <label class="flex items-center gap-2 text-sm"><input type="checkbox" id="np-gen" ${np.resume_generated !== false ? 'checked' : ''}> Notify when PDF / DOCX export completes</label>
           <label class="flex items-center gap-2 text-sm"><input type="checkbox" id="np-ai" ${np.ai_analysis_complete !== false ? 'checked' : ''}> Notify when AI analysis or optimization finishes</label>
@@ -1128,6 +1141,7 @@ async function renderSettingsView() {
           default_template: root.querySelector('#pref-tpl').value,
           theme: root.querySelector('#pref-theme').value,
           reduced_motion: root.querySelector('#pref-reduced-motion').checked,
+          share_anonymized_analytics: root.querySelector('#pref-share-anon').checked,
         },
         notification_preferences: {
           resume_generated: root.querySelector('#np-gen').checked,
@@ -1143,7 +1157,6 @@ async function renderSettingsView() {
     }
   });
 
-  // Live Diagnostics
   try {
     const [h, ai] = await Promise.all([api.health(), api.aiHealth(true).catch((e) => e.details || { available: false, message: e.message })]);
     root.querySelector('#set-diagnostics').innerHTML = `
@@ -1174,7 +1187,7 @@ async function renderSettingsView() {
     openModal({
       title: 'Delete Account Permanently',
       bodyHtml: `
-        <p class="text-sm text-secondary mb-3">This permanently deletes your profile, all resumes, version snapshots, analytics, and notifications.</p>
+        <p class="text-sm text-secondary mb-3">This permanently deletes your profile, all resumes, version snapshots, analysis runs, and notifications.</p>
         <div class="field"><label>Type <strong>DELETE</strong> to confirm</label><input id="del-confirm-inp" class="input" placeholder="DELETE"></div>
       `,
       confirmLabel: 'Permanently Delete',

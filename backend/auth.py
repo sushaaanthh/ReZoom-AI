@@ -35,6 +35,7 @@ DEFAULT_PREFS = {
     "paper_size": "a4",
     "theme": "light",
     "reduced_motion": False,
+    "share_anonymized_analytics": False,
 }
 
 DEFAULT_NOTIF_PREFS = {
@@ -540,6 +541,7 @@ def export_account_data():
     with db_session() as conn:
         resumes = [dict(r) for r in conn.execute("SELECT * FROM resumes WHERE user_id = ?", (user["id"],)).fetchall()]
         versions = [dict(v) for v in conn.execute("SELECT * FROM resume_versions WHERE user_id = ?", (user["id"],)).fetchall()]
+        analyses = [dict(a) for a in conn.execute("SELECT * FROM analysis_runs WHERE user_id = ?", (user["id"],)).fetchall()]
         events = [dict(e) for e in conn.execute("SELECT * FROM activity_events WHERE user_id = ?", (user["id"],)).fetchall()]
         notifs = [dict(n) for n in conn.execute("SELECT * FROM notifications WHERE user_id = ?", (user["id"],)).fetchall()]
     return jsonify(
@@ -548,6 +550,7 @@ def export_account_data():
             "user": user,
             "resumes": resumes,
             "versions": versions,
+            "analysis_runs": analyses,
             "activity_events": events,
             "notifications": notifs,
         }

@@ -1,5 +1,5 @@
 /**
- * ReZoom AI — AI Optimizer, ATS Analyzer, Job Description Matcher, and Analytics Views
+ * ReZoom AI — AI Optimizer & Unified JD Matcher (Merged ATS + Job Matching + Consented Platform Insights)
  */
 
 import { api } from './api.js';
@@ -8,7 +8,7 @@ import { escapeHtml, runStagedTask, showToast } from './interactions.js';
 function resumeSelectOptions(resumes, selectedId) {
   if (!resumes.length) return '<option value="">No saved resumes (upload PDF below)</option>';
   return resumes
-    .map((r) => `<option value="${r.id}" ${r.id === selectedId ? 'selected' : ''}>${escapeHtml(r.title)} (${r.completion_pct}% complete)</option>`)
+    .map((r) => `<option value="${r.id}" ${r.id === selectedId ? 'selected' : ''}>${escapeHtml(r.title)}</option>`)
     .join('');
 }
 
@@ -27,7 +27,7 @@ async function resolveResumeSource(resumes, selectId, fileInput, stageHost) {
   }
   const picked = resumes.find((r) => r.id === selectId) || resumes[0];
   if (!picked) {
-    throw new Error('Select a saved resume or upload a PDF document first.');
+    throw new Error('Select an existing resume or upload a PDF document first.');
   }
   return { resumeData: picked.data, resumeId: picked.id, filename: picked.title };
 }
@@ -69,11 +69,10 @@ export function renderOptimizerView(root, { resumes, activeResumeId, onResumeUpd
 
   let latestSource = null;
   let latestSuggestions = null;
-  const decisions = new Map(); // key -> 'accepted' | 'rejected'
+  const decisions = new Map();
 
   const runOptimization = async () => {
     const stageHost = root.querySelector('#opt-stage-host');
-    const resultsHost = root.querySelector('#opt-results-host');
     const selectId = root.querySelector('#opt-resume-select').value;
     const fileInput = root.querySelector('#opt-pdf-file');
     const jd = root.querySelector('#opt-jd').value;
@@ -258,308 +257,623 @@ export function renderOptimizerView(root, { resumes, activeResumeId, onResumeUpd
 }
 
 /* ==========================================================================
-   2. ATS ANALYZER & 3. JOB DESCRIPTION MATCHER + SKILL GAP ANALYSIS
+   2. UNIFIED JD MATCHER (Merged ATS Analysis + Job Matching + Platform Insights)
    ========================================================================== */
-export function renderAnalyzerView(root, { mode = 'ats', resumes, activeResumeId, onAnalysisComplete }) {
-  const isMatcher = mode === 'matcher';
+export function renderJDMatcherView(
+  root,
+  {
+    resumes,
+    activeResumeId,
+    initialAnalysisId = null,
+    initialSubTab = 'workspace',
+    pendingParsedFile = null,
+    onAnalysisComplete,
+    onConsentChanged,
+  }
+) {
+  let subTab = initialSubTab === 'platform' ? 'platform' : 'workspace';
+  let savedAnalyses = [];
+  let selectedAnalysisId = initialAnalysisId;
+
   root.innerHTML = `
-    <div class="mb-4">
-      <span class="section-index">${isMatcher ? 'JOB DESCRIPTION MATCHER & SKILL GAP' : 'ATS COMPATIBILITY ANALYZER'}</span>
-      <h2 class="font-display" style="font-size:2.4rem;">${isMatcher ? 'Match Resume Against Job Posting' : 'ATS Structure & Compatibility Audit'}</h2>
-      <p class="text-secondary text-sm">${
-        isMatcher
-          ? 'Compare your resume with a target job description to uncover matching strengths, skill gaps, and non-fabricating improvements.'
-          : 'Evaluate formatting health, section completeness, weak sections, and optional job keyword alignment.'
-      }</p>
-    </div>
-
-    <div class="panel-subtle mb-4" style="padding:12px 16px;border-left:3px solid var(--accent);">
-      <p class="text-xs text-secondary">
-        <strong>Estimate Notice:</strong> ATS scores are algorithmic estimates based on keyword, structure, and experience heuristics—not guarantees of passing an employer's screening system.
-      </p>
-    </div>
-
-    <div class="panel" style="padding:22px;">
-      <div class="grid-2">
-        <div class="field">
-          <label for="an-resume-select">Select Saved Resume</label>
-          <select id="an-resume-select" class="select">${resumeSelectOptions(resumes, activeResumeId)}</select>
-        </div>
-        <div class="field">
-          <label for="an-pdf-file">Or Upload a PDF Resume</label>
-          <input id="an-pdf-file" type="file" accept=".pdf" class="input">
-        </div>
+    <div class="flex items-center justify-between mb-4" style="flex-wrap:wrap;gap:12px;">
+      <div>
+        <span class="section-index">CENTRAL ANALYSIS WORKSPACE</span>
+        <h2 class="font-display" style="font-size:2.4rem;">JD Matcher &amp; ATS Diagnostics</h2>
+        <p class="text-secondary text-sm">Upload a resume → Add a job description → Understand your compatibility → Improve your chances.</p>
       </div>
-      <div class="field mt-3">
-        <label for="an-jd">${isMatcher ? 'Target Job Description (Required)' : 'Target Job Description (Optional)'}</label>
-        <textarea id="an-jd" class="textarea" rows="5" placeholder="Paste the full job posting here..."></textarea>
+      <div class="flex gap-2" role="tablist" aria-label="JD Matcher views">
+        <button type="button" class="btn ${subTab === 'workspace' ? 'btn-ink' : 'btn-outline'} btn-sm" data-jm-subtab="workspace">My Resume Analysis</button>
+        <button type="button" class="btn ${subTab === 'platform' ? 'btn-ink' : 'btn-outline'} btn-sm" data-jm-subtab="platform">Platform Insights</button>
       </div>
-      <button type="button" id="btn-run-analyze" class="btn btn-primary mt-4 magnetic">
-        ${isMatcher ? 'Compare & Run Skill Gap Analysis' : 'Run ATS Compatibility Audit'}
-      </button>
-      <div id="an-stage-host"></div>
     </div>
 
-    <div id="an-results-host" class="mt-6"></div>
+    <div id="jm-workspace-panel" class="${subTab === 'workspace' ? '' : 'hidden'}">
+      <div class="panel-subtle mb-4" style="padding:12px 16px;border-left:3px solid var(--accent);">
+        <p class="text-xs text-secondary">
+          <strong>Estimate Notice:</strong> ATS compatibility and job match scores are algorithmic estimates based on keyword coverage, section structure, and experience heuristics—not guarantees of passing an employer's screening system.
+        </p>
+      </div>
+
+      <div class="panel" style="padding:22px;">
+        <div class="grid-2">
+          <div class="field">
+            <label for="jm-resume-select">Select Existing Resume</label>
+            <select id="jm-resume-select" class="select">${resumeSelectOptions(resumes, activeResumeId)}</select>
+          </div>
+          <div class="field">
+            <label for="jm-pdf-file">Or Upload Resume (PDF)</label>
+            <input id="jm-pdf-file" type="file" accept=".pdf" class="input">
+            <span id="jm-pending-file-note" class="text-xs text-accent ${pendingParsedFile ? '' : 'hidden'}">
+              ${pendingParsedFile ? `Ready from upload: ${escapeHtml(pendingParsedFile.filename)}` : ''}
+            </span>
+          </div>
+        </div>
+
+        <div class="field mt-3">
+          <label for="jm-job-title">Target Job Title or Role</label>
+          <input id="jm-job-title" class="input" type="text" placeholder="e.g. Backend Software Engineer, Product Manager">
+        </div>
+
+        <div class="field mt-3">
+          <label for="jm-jd">Target Job Description (Recommended for full JD match; leave blank for standalone ATS audit)</label>
+          <textarea id="jm-jd" class="textarea" rows="5" placeholder="Paste the full job posting here to analyze keyword coverage, missing skills, and role alignment..."></textarea>
+        </div>
+
+        <div class="flex items-center justify-between mt-4" style="flex-wrap:wrap;gap:10px;">
+          <button type="button" id="btn-run-jm" class="btn btn-primary magnetic">Analyze Resume &amp; Match Job</button>
+          <span class="text-xs text-muted">Individual analysis history is saved privately to your account.</span>
+        </div>
+        <div id="jm-stage-host"></div>
+      </div>
+
+      <div id="jm-history-host" class="mt-6"></div>
+      <div id="jm-results-host" class="mt-6"></div>
+    </div>
+
+    <div id="jm-platform-panel" class="${subTab === 'platform' ? '' : 'hidden'}"></div>
   `;
 
-  const runAnalysis = async () => {
-    const stageHost = root.querySelector('#an-stage-host');
-    const resultsHost = root.querySelector('#an-results-host');
-    const selectId = root.querySelector('#an-resume-select').value;
-    const fileInput = root.querySelector('#an-pdf-file');
-    const jd = root.querySelector('#an-jd').value;
+  let stagedPendingUpload = pendingParsedFile;
 
-    if (isMatcher && jd.trim().length < 15) {
-      showToast('Paste a job description (at least 15 characters) to run Job Description Matching.', 'error');
-      return;
+  root.querySelector('#jm-pdf-file')?.addEventListener('change', () => {
+    stagedPendingUpload = null;
+    root.querySelector('#jm-pending-file-note')?.classList.add('hidden');
+  });
+
+  const switchSubTab = async (next) => {
+    subTab = next;
+    root.querySelectorAll('[data-jm-subtab]').forEach((b) => {
+      b.className = `btn ${b.dataset.jmSubtab === next ? 'btn-ink' : 'btn-outline'} btn-sm`;
+    });
+    root.querySelector('#jm-workspace-panel').classList.toggle('hidden', next !== 'workspace');
+    root.querySelector('#jm-platform-panel').classList.toggle('hidden', next !== 'platform');
+    if (next === 'platform') {
+      await loadPlatformInsights();
     }
+  };
+
+  root.querySelectorAll('[data-jm-subtab]').forEach((btn) => {
+    btn.addEventListener('click', () => switchSubTab(btn.dataset.jmSubtab));
+  });
+
+  const loadAnalysisHistory = async () => {
+    const historyHost = root.querySelector('#jm-history-host');
+    try {
+      const res = await api.listAnalyses();
+      savedAnalyses = res.analyses || [];
+      if (!savedAnalyses.length) {
+        historyHost.innerHTML = '';
+        return;
+      }
+
+      historyHost.innerHTML = `
+        <div class="panel" style="padding:18px 20px;">
+          <div class="flex items-center justify-between mb-3" style="flex-wrap:wrap;gap:8px;">
+            <div>
+              <h3 class="font-display" style="font-size:1.45rem;">Your Previous Analyses</h3>
+              <p class="text-xs text-muted">Select any past run to revisit its full compatibility breakdown.</p>
+            </div>
+            <span class="badge tabular">${savedAnalyses.length} saved</span>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;">
+            ${savedAnalyses
+              .slice(0, 8)
+              .map((a) => {
+                const isSelected = a.id === selectedAnalysisId;
+                return `
+                  <div class="entry-card" style="margin-bottom:0;border-color:${isSelected ? 'var(--accent)' : 'var(--border)'};background:${isSelected ? 'var(--accent-soft)' : 'var(--bg-studio)'};">
+                    <div class="flex items-center justify-between gap-2">
+                      <strong class="text-sm" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(a.job_title || a.resume_label)}</strong>
+                      <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 6px;" data-del-analysis="${a.id}" title="Delete analysis">×</button>
+                    </div>
+                    <div class="text-xs text-muted mt-1">${escapeHtml(a.resume_label)} · ${new Date(a.created_at).toLocaleDateString()}</div>
+                    <div class="flex items-center justify-between mt-3">
+                      <div class="flex gap-2">
+                        <span class="badge tabular">ATS ${a.ats_score}%</span>
+                        ${a.jd_match_score != null ? `<span class="badge badge-accent tabular">Match ${a.jd_match_score}%</span>` : ''}
+                      </div>
+                      <button type="button" class="btn btn-outline btn-sm" data-open-analysis="${a.id}">View</button>
+                    </div>
+                  </div>
+                `;
+              })
+              .join('')}
+          </div>
+        </div>
+      `;
+
+      historyHost.querySelectorAll('[data-open-analysis]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const run = savedAnalyses.find((a) => a.id === btn.dataset.openAnalysis);
+          if (!run) return;
+          selectedAnalysisId = run.id;
+          renderAnalysisResults(run.result);
+          loadAnalysisHistory();
+        });
+      });
+
+      historyHost.querySelectorAll('[data-del-analysis]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          await api.deleteAnalysis(btn.dataset.delAnalysis);
+          if (selectedAnalysisId === btn.dataset.delAnalysis) {
+            selectedAnalysisId = null;
+            root.querySelector('#jm-results-host').innerHTML = '';
+          }
+          await loadAnalysisHistory();
+          onAnalysisComplete?.();
+          showToast('Analysis deleted from history.');
+        });
+      });
+
+      if (selectedAnalysisId) {
+        const match = savedAnalyses.find((a) => a.id === selectedAnalysisId);
+        if (match?.result) renderAnalysisResults(match.result);
+      } else if (!root.querySelector('#jm-results-host').innerHTML && savedAnalyses[0]?.result) {
+        selectedAnalysisId = savedAnalyses[0].id;
+        renderAnalysisResults(savedAnalyses[0].result);
+        // highlight first card
+        historyHost.querySelectorAll('[data-open-analysis]').forEach((b) => {
+          if (b.dataset.openAnalysis === selectedAnalysisId) {
+            b.closest('.entry-card').style.borderColor = 'var(--accent)';
+          }
+        });
+      }
+    } catch {
+      // ignore non-fatal history load error
+    }
+  };
+
+  const renderAnalysisResults = (res) => {
+    const host = root.querySelector('#jm-results-host');
+    if (!host || !res) return;
+
+    const atsScore = res.ats_score ?? res.score ?? 0;
+    const jdMatch = res.jd_match_score;
+    const b = res.breakdown || {};
+    const expRel = res.experience_relevance || {};
+    const eduRel = res.education_relevance || {};
+    const requiredSkills = res.required_skills || [];
+    const foundSkills = res.relevant_skills || [...(res.matched_skills || []), ...(res.matched_keywords || [])];
+    const missingSkills = res.missing_skills || [];
+    const missingConcepts = res.missing_concepts || [];
+    const strengths = res.strengths || [];
+    const weakSections = res.weak_sections || [];
+    const formattingIssues = res.formatting_issues || [];
+    const missingInfo = res.missing_information || [];
+    const keywordOps = res.keyword_optimization_opportunities || [];
+    const recommendations = res.recommendations || [];
+
+    const totalSkillsCount = requiredSkills.length;
+    const foundRatio = totalSkillsCount > 0 ? Math.round((foundSkills.length / totalSkillsCount) * 100) : 0;
+
+    host.innerHTML = `
+      <div class="mb-3 flex items-center justify-between" style="flex-wrap:wrap;gap:8px;">
+        <div>
+          <span class="section-index">ANALYSIS REPORT</span>
+          <h3 class="font-display" style="font-size:1.8rem;">${escapeHtml(res.job_title || res.role_focus || 'Resume Compatibility Report')}</h3>
+        </div>
+        <span class="badge">${res.mode === 'jd_match' ? 'ATS + Job Description Match' : 'Standalone ATS Audit'}</span>
+      </div>
+
+      <!-- 1. OVERALL COMPATIBILITY -->
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">ATS COMPATIBILITY</div>
+          <div class="kpi-value tabular">${atsScore}%</div>
+          <div class="kpi-sub">Structure, formatting &amp; depth</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">JD MATCH SCORE</div>
+          <div class="kpi-value tabular text-accent">${jdMatch != null ? `${jdMatch}%` : 'N/A'}</div>
+          <div class="kpi-sub">${jdMatch != null ? 'Weighted role alignment' : 'Add JD to compute match'}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">KEYWORD COVERAGE</div>
+          <div class="kpi-value tabular">${res.keyword_coverage_pct != null ? `${res.keyword_coverage_pct}%` : 'N/A'}</div>
+          <div class="kpi-sub">${totalSkillsCount ? `${foundSkills.length} of ${totalSkillsCount} required terms` : 'No JD terms extracted'}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">EXPERIENCE &amp; EDUCATION</div>
+          <div class="kpi-value tabular">${expRel.score_pct ?? b.experience ?? '—'}%</div>
+          <div class="kpi-sub">Edu alignment: ${eduRel.score_pct ?? b.education ?? '—'}%</div>
+        </div>
+      </div>
+
+      <!-- 2. VISUAL ANALYTICS -->
+      <div class="grid-2 mb-4">
+        <div class="panel" style="padding:20px;">
+          <h4 class="font-display mb-3" style="font-size:1.4rem;">ATS &amp; Compatibility Breakdown</h4>
+          ${renderScoreBar('Formatting & Structure', b.formatting ?? 0)}
+          ${renderScoreBar('Keyword Coverage', b.keywords ?? 0, b.keywords == null)}
+          ${renderScoreBar('Experience Relevance', expRel.score_pct ?? b.experience ?? 0)}
+          ${renderScoreBar('Education Relevance', eduRel.score_pct ?? b.education ?? 0)}
+          ${renderScoreBar('Content Depth', b.content_depth ?? 0)}
+        </div>
+
+        <div class="panel" style="padding:20px;">
+          <h4 class="font-display mb-3" style="font-size:1.4rem;">Skills Comparison &amp; Strength Balance</h4>
+          <div class="mb-4">
+            <div class="flex justify-between text-xs mb-1">
+              <span><strong>Required vs. Found Skills</strong></span>
+              <span class="tabular text-muted">${totalSkillsCount ? `${foundSkills.length}/${totalSkillsCount} matched (${foundRatio}%)` : 'Provide a JD to compare'}</span>
+            </div>
+            <div style="height:12px;background:var(--bg-subtle);border:1px solid var(--border);border-radius:2px;overflow:hidden;display:flex;">
+              <div style="width:${foundRatio}%;background:#0A0A0A;" title="Matched skills"></div>
+              <div style="width:${totalSkillsCount ? 100 - foundRatio : 0}%;background:#FF5A1F;" title="Missing skills"></div>
+            </div>
+            <div class="flex justify-between text-xs text-muted mt-1">
+              <span>■ Found in resume (${foundSkills.length})</span>
+              <span class="text-accent">■ Missing (${missingSkills.length + missingConcepts.length})</span>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="panel-subtle" style="padding:12px;">
+              <div class="text-xs text-muted">STRENGTHS IDENTIFIED</div>
+              <div class="font-display tabular" style="font-size:1.9rem;">${strengths.length}</div>
+              <div class="text-xs text-secondary mt-1">${strengths[0] ? escapeHtml(strengths[0]) : 'Run full scan to inspect'}</div>
+            </div>
+            <div class="panel-subtle" style="padding:12px;">
+              <div class="text-xs text-muted">AREAS TO IMPROVE</div>
+              <div class="font-display tabular text-accent" style="font-size:1.9rem;">${weakSections.length + formattingIssues.length}</div>
+              <div class="text-xs text-secondary mt-1">${weakSections[0] ? escapeHtml(weakSections[0].section) : 'No major weak sections'}</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. JOB DESCRIPTION COMPARISON -->
+      <div class="panel mb-4" style="padding:20px;">
+        <h4 class="font-display mb-3" style="font-size:1.45rem;">Job Description Comparison</h4>
+        <div class="grid-3">
+          <div>
+            <div class="text-xs text-muted mb-2" style="font-weight:600;">SKILLS REQUIRED BY JOB</div>
+            <div class="flex gap-2" style="flex-wrap:wrap;">
+              ${
+                requiredSkills.length
+                  ? requiredSkills.map((s) => `<span class="badge">${escapeHtml(s)}</span>`).join('')
+                  : '<span class="text-xs text-muted">Paste a job description to extract required skills.</span>'
+              }
+            </div>
+          </div>
+          <div>
+            <div class="text-xs text-muted mb-2" style="font-weight:600;">SKILLS FOUND IN RESUME</div>
+            <div class="flex gap-2" style="flex-wrap:wrap;">
+              ${
+                foundSkills.length
+                  ? foundSkills.map((s) => `<span class="badge badge-ink">${escapeHtml(s)}</span>`).join('')
+                  : '<span class="text-xs text-muted">No JD-matched skills yet.</span>'
+              }
+            </div>
+          </div>
+          <div>
+            <div class="text-xs text-accent mb-2" style="font-weight:600;">MISSING / UNDEMONSTRATED SKILLS</div>
+            <div class="flex gap-2" style="flex-wrap:wrap;">
+              ${
+                missingSkills.length || missingConcepts.length
+                  ? [...missingSkills, ...missingConcepts].map((s) => `<span class="badge badge-accent">${escapeHtml(s)}</span>`).join('')
+                  : '<span class="text-xs text-muted">No missing skills flagged.</span>'
+              }
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-2 mt-4" style="border-top:1px solid var(--border);padding-top:14px;">
+          <div>
+            <div class="text-xs text-muted mb-1" style="font-weight:600;">EXPERIENCE RELEVANCE</div>
+            <p class="text-sm text-secondary mb-2">${escapeHtml(expRel.summary || '')}</p>
+            ${
+              (res.relevant_experience || []).length
+                ? res.relevant_experience
+                    .map((re) => `<div class="text-xs mb-1"><strong>${escapeHtml(re.company)}:</strong> ${re.matched_terms.map(escapeHtml).join(', ')}</div>`)
+                    .join('')
+                : '<p class="text-xs text-muted">No direct experience term matches highlighted.</p>'
+            }
+          </div>
+          <div>
+            <div class="text-xs text-muted mb-1" style="font-weight:600;">EDUCATION RELEVANCE</div>
+            <p class="text-sm text-secondary mb-1">${escapeHtml(eduRel.summary || '')}</p>
+            ${
+              (eduRel.degrees || []).length
+                ? `<div class="text-xs text-muted">${eduRel.degrees.map(escapeHtml).join(' · ')}</div>`
+                : ''
+            }
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. RESUME QUALITY ANALYSIS -->
+      <div class="grid-2">
+        <div class="panel" style="padding:20px;">
+          <h4 class="font-display mb-3" style="font-size:1.45rem;">Resume Quality &amp; Weak Sections</h4>
+          <div class="mb-3">
+            <div class="text-xs text-muted mb-1" style="font-weight:600;">FORMATTING &amp; MISSING INFORMATION</div>
+            ${
+              formattingIssues.length || missingInfo.length
+                ? `<ul style="padding-left:18px;" class="text-sm text-secondary">${[...formattingIssues, ...missingInfo]
+                    .map((i) => `<li style="margin-bottom:4px;">${escapeHtml(i)}</li>`)
+                    .join('')}</ul>`
+                : '<p class="text-sm text-muted">No formatting issues or missing critical headers detected.</p>'
+            }
+          </div>
+          <div>
+            <div class="text-xs text-muted mb-1" style="font-weight:600;">WEAK RESUME SECTIONS</div>
+            ${
+              weakSections.length
+                ? weakSections
+                    .map((w) => `<div class="entry-card"><strong>${escapeHtml(w.section)}</strong> <span class="badge">${escapeHtml(w.severity || 'note')}</span><div class="text-xs text-secondary mt-1">${escapeHtml(w.issue)}</div></div>`)
+                    .join('')
+                : '<p class="text-sm text-muted">All core sections have adequate detail.</p>'
+            }
+          </div>
+        </div>
+
+        <div class="panel" style="padding:20px;">
+          <h4 class="font-display mb-3" style="font-size:1.45rem;">Strengths &amp; Improvement Recommendations</h4>
+          ${
+            strengths.length
+              ? `<div class="mb-3"><div class="text-xs text-muted mb-1" style="font-weight:600;">STRENGTHS</div><ul style="padding-left:18px;" class="text-sm">${strengths
+                  .map((s) => `<li style="margin-bottom:4px;">${escapeHtml(s)}</li>`)
+                  .join('')}</ul></div>`
+              : ''
+          }
+          ${
+            keywordOps.length
+              ? `<div class="mb-3"><div class="text-xs text-accent mb-1" style="font-weight:600;">KEYWORD OPTIMISATION OPPORTUNITIES</div><ul style="padding-left:18px;" class="text-sm text-secondary">${keywordOps
+                  .map((k) => `<li style="margin-bottom:4px;">${escapeHtml(k)}</li>`)
+                  .join('')}</ul></div>`
+              : ''
+          }
+          <div>
+            <div class="text-xs text-muted mb-1" style="font-weight:600;">SUGGESTED IMPROVEMENTS (NO FABRICATION)</div>
+            <ul style="padding-left:18px;" class="text-sm text-secondary">
+              ${(recommendations.length ? recommendations : ['Structure and keyword alignment look solid. Continue keeping metrics accurate.'])
+                .map((r) => `<li style="margin-bottom:5px;">${escapeHtml(r)}</li>`)
+                .join('')}
+            </ul>
+          </div>
+        </div>
+      </div>
+    `;
+  };
+
+  const runAnalysis = async () => {
+    const stageHost = root.querySelector('#jm-stage-host');
+    const selectId = root.querySelector('#jm-resume-select').value;
+    const fileInput = root.querySelector('#jm-pdf-file');
+    const jobTitle = root.querySelector('#jm-job-title').value.trim();
+    const jd = root.querySelector('#jm-jd').value;
 
     try {
-      const src = await resolveResumeSource(resumes, selectId, fileInput, stageHost);
+      let src;
+      if (stagedPendingUpload && !fileInput?.files?.[0]) {
+        src = {
+          resumeData: stagedPendingUpload.data,
+          resumeId: stagedPendingUpload.resumeId || null,
+          filename: stagedPendingUpload.filename,
+        };
+      } else {
+        src = await resolveResumeSource(resumes, selectId, fileInput, stageHost);
+      }
       if (!src) return;
 
       const res = await runStagedTask(stageHost, {
-        title: isMatcher ? 'Job Description Matching' : 'ATS Analysis',
-        stages: ['Analysing keywords & aliases', 'Checking resume structure & weak sections', 'Comparing job requirements'],
+        title: 'Analyzing Resume & Job Match',
+        stages: [
+          'Auditing resume structure & ATS readability',
+          'Extracting job requirements & skill signals',
+          'Computing compatibility & improvement plan',
+        ],
         onRetry: runAnalysis,
         taskFn: (signal) =>
           api.analyzeMatch(
             {
               resume_data: src.resumeData,
+              job_title: jobTitle,
               job_description: jd,
               filename: src.filename,
               resume_id: src.resumeId,
-              mode: isMatcher ? 'jd_match' : 'ats_audit',
             },
             signal
           ),
       });
       if (!res) return;
-
+      selectedAnalysisId = res.analysis_id || null;
+      renderAnalysisResults(res);
+      await loadAnalysisHistory();
       onAnalysisComplete?.();
-      resultsHost.innerHTML = renderAnalysisResultsHTML(res);
     } catch (err) {
       showToast(err.message, 'error');
     }
   };
 
-  root.querySelector('#btn-run-analyze')?.addEventListener('click', runAnalysis);
+  const loadPlatformInsights = async () => {
+    const host = root.querySelector('#jm-platform-panel');
+    host.innerHTML = `<div class="panel" style="padding:24px;"><div class="skeleton" style="height:24px;width:45%;"></div><div class="skeleton mt-3" style="height:160px;"></div></div>`;
+
+    let p;
+    try {
+      p = await api.platformInsights();
+    } catch (err) {
+      host.innerHTML = `<div class="panel" style="padding:24px;"><p class="text-accent">${escapeHtml(err.message)}</p></div>`;
+      return;
+    }
+
+    const consented = Boolean(p.current_user_consented);
+    const count = p.consented_analyses_count || 0;
+
+    host.innerHTML = `
+      <div class="panel mb-4" style="padding:20px;border-left:3px solid var(--accent);">
+        <div class="flex items-center justify-between gap-4" style="flex-wrap:wrap;">
+          <div style="max-width:680px;">
+            <span class="badge badge-accent mb-2">Anonymised &amp; Consented Platform Benchmarks</span>
+            <h3 class="font-display" style="font-size:1.6rem;">Aggregated Resume Compatibility Insights</h3>
+            <p class="text-xs text-secondary mt-1">
+              Derived strictly from anonymised, consented analysis summaries (scores, missing skill tags, and weak section types). No user names, emails, or resume contents are ever shared or exposed.
+            </p>
+          </div>
+          <label class="flex items-center gap-2 text-sm panel-subtle" style="padding:10px 14px;cursor:pointer;">
+            <input type="checkbox" id="pi-consent-toggle" ${consented ? 'checked' : ''}>
+            <span>Include my analyses anonymously</span>
+          </label>
+        </div>
+      </div>
+
+      ${
+        count === 0
+          ? `
+        <div class="panel-subtle" style="padding:40px;text-align:center;">
+          <h4 class="font-display" style="font-size:1.6rem;">No Consented Platform Data Yet</h4>
+          <p class="text-sm text-muted mt-2" style="max-width:520px;margin:8px auto 0;">
+            No users have opted in to share anonymised analysis benchmarks yet, or no analyses have been run under consent. Opt in above and run an analysis in JD Matcher to contribute real anonymised benchmarks.
+          </p>
+        </div>
+      `
+          : `
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label">ANONYMISED ANALYSES</div>
+            <div class="kpi-value tabular">${count}</div>
+            <div class="kpi-sub">Consented records aggregated</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">AVG ATS COMPATIBILITY</div>
+            <div class="kpi-value tabular">${p.average_ats_score != null ? `${p.average_ats_score}%` : '—'}</div>
+            <div class="kpi-sub">Across consented uploads</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">AVG JD MATCH SCORE</div>
+            <div class="kpi-value tabular text-accent">${p.average_jd_match_score != null ? `${p.average_jd_match_score}%` : '—'}</div>
+            <div class="kpi-sub">Across consented JD matches</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">PRIVACY ISOLATION</div>
+            <div class="kpi-value tabular" style="font-size:1.7rem;">100%</div>
+            <div class="kpi-sub">Zero PII or resume text exposed</div>
+          </div>
+        </div>
+
+        <div class="grid-2 mb-4">
+          <div class="panel" style="padding:20px;">
+            <h4 class="font-display mb-3" style="font-size:1.45rem;">Score Distribution</h4>
+            ${renderDistributionBars(p.score_distribution || [])}
+          </div>
+          <div class="panel" style="padding:20px;">
+            <h4 class="font-display mb-3" style="font-size:1.45rem;">Compatibility Trend</h4>
+            ${
+              (p.compatibility_trend || []).length >= 2
+                ? renderSparklineSVG(p.compatibility_trend.map((t) => ({ score: t.avg_score, label: t.date })))
+                : '<div class="panel-subtle" style="padding:28px;text-align:center;"><p class="text-sm text-muted">Insufficient multi-day data to compute a platform compatibility trend yet.</p></div>'
+            }
+          </div>
+        </div>
+
+        <div class="grid-3">
+          <div class="panel" style="padding:18px;">
+            <h4 class="font-display mb-3" style="font-size:1.35rem;">Most Frequently Missing Skills</h4>
+            ${renderRankedCountList(p.most_frequently_missing_skills, 'skill', 'No missing skills logged yet.')}
+          </div>
+          <div class="panel" style="padding:18px;">
+            <h4 class="font-display mb-3" style="font-size:1.35rem;">Skill Demand Across JDs</h4>
+            ${renderRankedCountList(p.skill_demand, 'skill', 'No JD skill demand logged yet.')}
+          </div>
+          <div class="panel" style="padding:18px;">
+            <h4 class="font-display mb-3" style="font-size:1.35rem;">Commonly Identified Weaknesses</h4>
+            ${renderRankedCountList(p.most_common_weaknesses, 'issue', 'No recurring weaknesses logged yet.')}
+          </div>
+        </div>
+      `
+      }
+    `;
+
+    host.querySelector('#pi-consent-toggle')?.addEventListener('change', async (e) => {
+      try {
+        const res = await api.updatePreferences({
+          preferences: { share_anonymized_analytics: e.target.checked },
+        });
+        onConsentChanged?.(res.user);
+        showToast(e.target.checked ? 'Opted in to anonymised platform benchmarks.' : 'Opted out of platform benchmarks.');
+        await loadPlatformInsights();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+  };
+
+  root.querySelector('#btn-run-jm')?.addEventListener('click', runAnalysis);
+  loadAnalysisHistory();
+  if (subTab === 'platform') loadPlatformInsights();
 }
 
-function renderAnalysisResultsHTML(res) {
-  const b = res.breakdown || {};
+function renderScoreBar(label, value, isNA = false) {
+  const pct = isNA ? 0 : Math.max(0, Math.min(100, Number(value) || 0));
   return `
-    <div class="kpi-grid">
-      <div class="kpi-card">
-        <div class="kpi-label">ESTIMATED SCORE</div>
-        <div class="kpi-value tabular text-accent">${res.score}%</div>
-        <div class="kpi-sub">Heuristic estimate, not a guarantee</div>
+    <div class="mb-3">
+      <div class="flex justify-between text-xs mb-1">
+        <span>${escapeHtml(label)}</span>
+        <span class="tabular text-muted">${isNA ? 'N/A' : `${pct}%`}</span>
       </div>
-      <div class="kpi-card">
-        <div class="kpi-label">FORMATTING</div>
-        <div class="kpi-value tabular">${b.formatting ?? '—'}%</div>
-        <div class="kpi-sub">Section &amp; contact completeness</div>
+      <div style="height:7px;background:var(--bg-subtle);border-radius:2px;overflow:hidden;">
+        <div style="height:100%;width:${pct}%;background:${pct >= 70 ? '#0A0A0A' : '#FF5A1F'};transition:width 0.35s ease;"></div>
       </div>
-      <div class="kpi-card">
-        <div class="kpi-label">KEYWORD COVERAGE</div>
-        <div class="kpi-value tabular">${res.keyword_coverage_pct != null ? `${res.keyword_coverage_pct}%` : 'N/A'}</div>
-        <div class="kpi-sub">${res.mode === 'jd_match' ? 'Matched vs extracted JD terms' : 'Add a JD to score keywords'}</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label">EXPERIENCE ALIGNMENT</div>
-        <div class="kpi-value tabular">${b.experience ?? '—'}%</div>
-        <div class="kpi-sub">Estimated tenure vs requirement</div>
-      </div>
-    </div>
-
-    <div class="grid-2">
-      <div class="panel" style="padding:20px;">
-        <h3 class="font-display mb-3" style="font-size:1.45rem;">Matched Skills &amp; Keywords</h3>
-        <div class="flex gap-2" style="flex-wrap:wrap;">
-          ${
-            [...(res.matched_skills || []), ...(res.matched_keywords || [])].length
-              ? [...(res.matched_skills || []), ...(res.matched_keywords || [])]
-                  .map((k) => `<span class="badge badge-ink">${escapeHtml(k)}</span>`)
-                  .join('')
-              : '<span class="text-sm text-muted">No matched JD terms recorded in this scan.</span>'
-          }
-        </div>
-
-        <h3 class="font-display mt-6 mb-3" style="font-size:1.45rem;">Skill Gap &amp; Missing Keywords</h3>
-        <div class="flex gap-2" style="flex-wrap:wrap;">
-          ${
-            (res.missing_keywords || []).length
-              ? res.missing_keywords.map((k) => `<span class="badge badge-accent">${escapeHtml(k)}</span>`).join('')
-              : '<span class="text-sm text-muted">No missing keywords detected.</span>'
-          }
-        </div>
-      </div>
-
-      <div class="panel" style="padding:20px;">
-        <h3 class="font-display mb-3" style="font-size:1.45rem;">Weak Sections &amp; Formatting Issues</h3>
-        ${
-          (res.rule_violations || []).length || (res.weak_sections || []).length
-            ? `
-            <ul style="padding-left:18px;display:flex;flex-direction:column;gap:8px;" class="text-sm">
-              ${(res.rule_violations || []).map((v) => `<li><strong>Alert:</strong> ${escapeHtml(v)}</li>`).join('')}
-              ${(res.weak_sections || []).map((w) => `<li><strong>${escapeHtml(w.section)}:</strong> ${escapeHtml(w.issue)}</li>`).join('')}
-            </ul>`
-            : '<p class="text-sm text-muted">No critical structural issues detected.</p>'
-        }
-
-        ${
-          (res.relevant_experience || []).length
-            ? `
-          <h3 class="font-display mt-6 mb-2" style="font-size:1.45rem;">Relevant Experience Signals</h3>
-          ${res.relevant_experience
-            .map((re) => `<div class="text-sm mb-2"><strong>${escapeHtml(re.company)}:</strong> ${re.matched_terms.map(escapeHtml).join(', ')}</div>`)
-            .join('')}
-        `
-            : ''
-        }
-      </div>
-    </div>
-
-    <div class="panel mt-4" style="padding:20px;">
-      <h3 class="font-display mb-2" style="font-size:1.45rem;">Actionable Recommendations (No Fabrication)</h3>
-      <ul style="padding-left:18px;display:flex;flex-direction:column;gap:6px;" class="text-sm text-secondary">
-        ${(res.recommendations || ['Resume structure is solid. Keep quantifying real outcomes where possible.']).map((r) => `<li>${escapeHtml(r)}</li>`).join('')}
-      </ul>
-      <p class="text-xs text-muted mt-3">${escapeHtml(res.disclaimer || '')}</p>
     </div>
   `;
 }
 
-/* ==========================================================================
-   4. REAL ANALYTICS VIEW (Derived strictly from SQLite user activity)
-   ========================================================================== */
-export async function renderAnalyticsView(root) {
-  root.innerHTML = `<div class="panel" style="padding:24px;"><div class="skeleton" style="height:24px;width:40%;"></div><div class="skeleton mt-3" style="height:180px;"></div></div>`;
-
-  let data;
-  try {
-    data = await api.analytics();
-  } catch (err) {
-    root.innerHTML = `<div class="panel" style="padding:24px;"><p class="text-accent">${escapeHtml(err.message)}</p></div>`;
-    return;
-  }
-
-  const s = data.summary;
-  const atsHist = data.ats_history || [];
-  const jdHist = data.jd_match_history || [];
-  const weaknesses = data.frequent_weaknesses || [];
-  const completionList = data.resume_completion || [];
-
-  root.innerHTML = `
-    <div class="mb-4">
-      <span class="section-index">WORKSPACE ANALYTICS</span>
-      <h2 class="font-display" style="font-size:2.4rem;">Resume Activity &amp; Score History</h2>
-      <p class="text-secondary text-sm">All charts and figures below reflect your actual saved resumes, optimizations, and ATS scans.</p>
-    </div>
-
-    <div class="kpi-grid">
-      <div class="kpi-card">
-        <div class="kpi-label">RESUMES CREATED</div>
-        <div class="kpi-value tabular">${s.total_resumes}</div>
-        <div class="kpi-sub">${s.active_resumes} active</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label">OPTIMIZATION RUNS</div>
-        <div class="kpi-value tabular">${s.optimizations_count}</div>
-        <div class="kpi-sub">${s.exports_count} document exports</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label">AVERAGE ATS SCORE</div>
-        <div class="kpi-value tabular text-accent">${s.average_ats_score != null ? `${s.average_ats_score}%` : '—'}</div>
-        <div class="kpi-sub">${s.analyses_count} scan(s) completed</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label">AVG COMPLETION</div>
-        <div class="kpi-value tabular">${s.average_completion_pct}%</div>
-        <div class="kpi-sub">Across stored resumes</div>
-      </div>
-    </div>
-
-    <div class="grid-2">
-      <div class="panel" style="padding:20px;">
-        <h3 class="font-display mb-3" style="font-size:1.5rem;">ATS Score History</h3>
-        ${
-          atsHist.length >= 2
-            ? renderSparklineSVG(atsHist)
-            : `<div class="panel-subtle" style="padding:28px;text-align:center;">
-                 <p class="text-sm text-muted">Insufficient trend data (${atsHist.length} scan recorded). Run at least 2 ATS or Job Match scans to visualize score progression over time.</p>
-               </div>`
-        }
-      </div>
-
-      <div class="panel" style="padding:20px;">
-        <h3 class="font-display mb-3" style="font-size:1.5rem;">Resume Completion Breakdown</h3>
-        ${
-          completionList.length
-            ? completionList
-                .map(
-                  (r) => `
-                <div class="mb-3">
-                  <div class="flex justify-between text-sm mb-1">
-                    <strong>${escapeHtml(r.title)}</strong>
-                    <span class="tabular text-muted">${r.completion_pct}%${r.last_ats_score != null ? ` · ATS ${r.last_ats_score}%` : ''}</span>
-                  </div>
-                  <div style="height:6px;background:var(--bg-subtle);border-radius:2px;overflow:hidden;">
-                    <div style="height:100%;width:${r.completion_pct}%;background:var(--accent);"></div>
-                  </div>
-                </div>
-              `
-                )
-                .join('')
-            : '<p class="text-sm text-muted">No resumes created yet.</p>'
-        }
-      </div>
-    </div>
-
-    <div class="grid-2 mt-4">
-      <div class="panel" style="padding:20px;">
-        <h3 class="font-display mb-3" style="font-size:1.5rem;">Job Description Match History</h3>
-        ${
-          jdHist.length
-            ? `<div style="display:flex;flex-direction:column;gap:8px;">${jdHist
-                .slice(0, 8)
-                .map(
-                  (m) => `
-                  <div class="entry-card flex justify-between items-center">
-                    <div>
-                      <strong class="text-sm">${escapeHtml(m.role)}</strong>
-                      <div class="text-xs text-muted">${new Date(m.date).toLocaleDateString()} · Coverage ${m.coverage_pct ?? '—'}%</div>
-                    </div>
-                    <span class="badge badge-accent tabular">${m.score}%</span>
-                  </div>
-                `
-                )
-                .join('')}</div>`
-            : '<p class="text-sm text-muted">No Job Description matches run yet.</p>'
-        }
-      </div>
-
-      <div class="panel" style="padding:20px;">
-        <h3 class="font-display mb-3" style="font-size:1.5rem;">Most Frequent Weaknesses Identified</h3>
-        ${
-          weaknesses.length
-            ? weaknesses
-                .map(
-                  (w) => `<div class="entry-card flex justify-between items-center gap-2"><span class="text-sm">${escapeHtml(w.issue)}</span><span class="badge tabular">${w.count}×</span></div>`
-                )
-                .join('')
-            : '<p class="text-sm text-muted">No recurring weaknesses recorded yet.</p>'
-        }
-      </div>
+function renderDistributionBars(dist) {
+  const maxCount = Math.max(1, ...dist.map((d) => d.count));
+  return `
+    <div style="display:flex;align-items:flex-end;gap:14px;height:150px;padding-top:16px;border-bottom:1px solid var(--border);">
+      ${dist
+        .map((d) => {
+          const h = d.count === 0 ? 4 : Math.max(14, Math.round((d.count / maxCount) * 105));
+          return `
+            <div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;">
+              <span class="text-xs tabular text-muted">${d.count}</span>
+              <div style="width:100%;max-width:44px;height:${h}px;background:${d.band.startsWith('80') ? '#0A0A0A' : '#FF5A1F'};border-radius:2px 2px 0 0;"></div>
+              <span class="text-xs text-muted">${escapeHtml(d.band)}</span>
+            </div>
+          `;
+        })
+        .join('')}
     </div>
   `;
+}
+
+function renderRankedCountList(items, key, emptyMsg) {
+  if (!items || !items.length) return `<p class="text-xs text-muted">${escapeHtml(emptyMsg)}</p>`;
+  return `<div style="display:flex;flex-direction:column;gap:8px;">${items
+    .map(
+      (item) => `<div class="entry-card flex justify-between items-center gap-2" style="margin-bottom:0;"><span class="text-xs">${escapeHtml(item[key])}</span><span class="badge tabular">${item.count}×</span></div>`
+    )
+    .join('')}</div>`;
 }
 
 export function renderSparklineSVG(points) {
   const w = 520;
-  const h = 170;
-  const pad = 24;
+  const h = 155;
+  const pad = 22;
   const coords = points.map((p, i) => {
     const x = points.length === 1 ? w / 2 : pad + (i / (points.length - 1)) * (w - pad * 2);
     const y = h - pad - (Math.max(0, Math.min(100, p.score)) / 100) * (h - pad * 2);
@@ -567,7 +881,7 @@ export function renderSparklineSVG(points) {
   });
   const polyline = coords.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
   return `
-    <svg viewBox="0 0 ${w} ${h}" style="width:100%;height:auto;display:block;" role="img" aria-label="ATS score progression chart">
+    <svg viewBox="0 0 ${w} ${h}" style="width:100%;height:auto;display:block;" role="img" aria-label="Compatibility score progression chart">
       <line x1="${pad}" y1="${h - pad}" x2="${w - pad}" y2="${h - pad}" stroke="currentColor" stroke-opacity="0.18"/>
       <line x1="${pad}" y1="${pad}" x2="${w - pad}" y2="${pad}" stroke="currentColor" stroke-opacity="0.08" stroke-dasharray="4 4"/>
       <polyline fill="none" stroke="#FF5A1F" stroke-width="2.5" points="${polyline}" />

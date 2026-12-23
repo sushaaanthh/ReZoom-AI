@@ -150,8 +150,11 @@ export const api = {
     return window.URL.createObjectURL(blob);
   },
 
-  // Analytics & Notifications
+  // Analytics, Analyses History & Notifications
   analytics: () => request('/api/analytics'),
+  listAnalyses: () => request('/api/analyses'),
+  deleteAnalysis: (id) => request(`/api/analyses/${id}`, { method: 'DELETE' }),
+  platformInsights: () => request('/api/platform-insights'),
   notifications: () => request('/api/notifications'),
   markNotificationRead: (id) => request(`/api/notifications/${id}/read`, { method: 'POST' }),
   markAllNotificationsRead: () => request('/api/notifications/read-all', { method: 'POST' }),

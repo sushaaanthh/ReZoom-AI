@@ -570,27 +570,55 @@ def analyze_route():
         return jsonify({"error": "resume_data is required.", "code": "VALIDATION_ERROR"}), 400
 
     job_desc = data.get("job_description") or ""
+    job_title = (data.get("job_title") or "").strip()
     filename = data.get("filename") or "resume"
     resume_id = data.get("resume_id")
-    mode = (data.get("mode") or ("jd_match" if len(job_desc.strip()) >= 15 else "ats_audit")).strip()
 
-    match_results = calculate_match(data["resume_data"], job_desc, filename)
-    score = match_results.get("score")
+    match_results = calculate_match(data["resume_data"], job_desc, filename, job_title=job_title)
+    ats_score = match_results.get("ats_score", match_results.get("score", 0))
+    jd_match_score = match_results.get("jd_match_score")
+    headline_score = jd_match_score if jd_match_score is not None else ats_score
+    analysis_id = str(uuid.uuid4())
+    now = utc_now_iso()
 
     with db_session() as conn:
         if resume_id:
             conn.execute(
                 "UPDATE resumes SET last_ats_score = ?, updated_at = ? WHERE id = ? AND user_id = ?",
-                (score, utc_now_iso(), resume_id, user["id"]),
+                (headline_score, now, resume_id, user["id"]),
             )
+        conn.execute(
+            """
+            INSERT INTO analysis_runs (
+                id, user_id, resume_id, resume_label, job_title, job_description_excerpt,
+                ats_score, jd_match_score, keyword_coverage_pct, result_json, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                analysis_id,
+                user["id"],
+                resume_id,
+                str(filename)[:120],
+                (match_results.get("job_title") or job_title or "")[:140],
+                job_desc.strip()[:280],
+                int(ats_score),
+                int(jd_match_score) if jd_match_score is not None else None,
+                match_results.get("keyword_coverage_pct"),
+                json.dumps(match_results),
+                now,
+            ),
+        )
         log_activity(
             conn,
             user["id"],
-            "jd_matched" if mode == "jd_match" or match_results.get("mode") == "jd_match" else "ats_analyzed",
+            "jd_matched" if match_results.get("mode") == "jd_match" else "ats_analyzed",
             resume_id=resume_id,
-            score=score,
+            score=headline_score,
             metadata={
-                "role_focus": match_results.get("role_focus") or filename,
+                "analysis_id": analysis_id,
+                "role_focus": match_results.get("job_title") or filename,
+                "ats_score": ats_score,
+                "jd_match_score": jd_match_score,
                 "coverage_pct": match_results.get("keyword_coverage_pct"),
                 "missing_skills": match_results.get("missing_skills", [])[:10],
                 "violations": match_results.get("rule_violations", [])[:8],
@@ -602,10 +630,12 @@ def analyze_route():
                 conn,
                 user["id"],
                 "success",
-                "ATS Analysis Completed",
-                f"Estimated compatibility score: {score}% for {match_results.get('role_focus') or filename}.",
+                "Analysis Completed",
+                f"ATS: {ats_score}%" + (f" · JD Match: {jd_match_score}%" if jd_match_score is not None else "") + f" ({match_results.get('job_title') or filename}).",
             )
 
+    match_results["analysis_id"] = analysis_id
+    match_results["created_at"] = now
     return jsonify(match_results)
 
 
@@ -683,81 +713,234 @@ def export_docx_route():
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Analytics & Notifications (Real User Data Only)
+# Personal Analysis History, Overview Feed, Consented Platform Insights & Notifications
 # ─────────────────────────────────────────────────────────────────────────────
+@app.route("/api/analyses", methods=["GET"])
+@require_auth
+def list_analyses():
+    user = g.current_user
+    with db_session() as conn:
+        rows = conn.execute(
+            """
+            SELECT id, resume_id, resume_label, job_title, job_description_excerpt,
+                   ats_score, jd_match_score, keyword_coverage_pct, result_json, created_at
+            FROM analysis_runs
+            WHERE user_id = ?
+            ORDER BY created_at DESC
+            LIMIT 40
+            """,
+            (user["id"],),
+        ).fetchall()
+
+    items = []
+    for r in rows:
+        try:
+            result = json.loads(r["result_json"])
+        except Exception:
+            result = {}
+        items.append(
+            {
+                "id": r["id"],
+                "resume_id": r["resume_id"],
+                "resume_label": r["resume_label"],
+                "job_title": r["job_title"],
+                "job_description_excerpt": r["job_description_excerpt"],
+                "ats_score": r["ats_score"],
+                "jd_match_score": r["jd_match_score"],
+                "keyword_coverage_pct": r["keyword_coverage_pct"],
+                "created_at": r["created_at"],
+                "result": result,
+            }
+        )
+    return jsonify({"analyses": items})
+
+
+@app.route("/api/analyses/<analysis_id>", methods=["DELETE"])
+@require_auth
+def delete_analysis(analysis_id: str):
+    user = g.current_user
+    with db_session() as conn:
+        cur = conn.execute("DELETE FROM analysis_runs WHERE id = ? AND user_id = ?", (analysis_id, user["id"]))
+        if cur.rowcount == 0:
+            return jsonify({"error": "Analysis record not found.", "code": "NOT_FOUND"}), 404
+    return jsonify({"ok": True})
+
+
+@app.route("/api/platform-insights", methods=["GET"])
+@require_auth
+def get_platform_insights():
+    """
+    Aggregated, anonymised platform-level insights computed ONLY from users who
+    explicitly opted in via preferences.share_anonymized_analytics = True.
+    Never returns individual user IDs, resume content, names, or emails.
+    """
+    user = g.current_user
+    current_consented = bool((user.get("preferences") or {}).get("share_anonymized_analytics", False))
+
+    with db_session() as conn:
+        user_rows = conn.execute("SELECT id, preferences_json FROM users").fetchall()
+        consented_user_ids = []
+        for u in user_rows:
+            try:
+                prefs = json.loads(u["preferences_json"] or "{}")
+            except Exception:
+                prefs = {}
+            if prefs.get("share_anonymized_analytics") is True:
+                consented_user_ids.append(u["id"])
+
+        if not consented_user_ids:
+            return jsonify(
+                {
+                    "current_user_consented": current_consented,
+                    "consented_analyses_count": 0,
+                    "average_ats_score": None,
+                    "average_jd_match_score": None,
+                    "most_frequently_missing_skills": [],
+                    "most_common_weaknesses": [],
+                    "skill_demand": [],
+                    "score_distribution": [],
+                    "compatibility_trend": [],
+                }
+            )
+
+        placeholders = ",".join("?" for _ in consented_user_ids)
+        rows = conn.execute(
+            f"""
+            SELECT ats_score, jd_match_score, result_json, created_at
+            FROM analysis_runs
+            WHERE user_id IN ({placeholders})
+            ORDER BY created_at ASC
+            """,
+            consented_user_ids,
+        ).fetchall()
+
+    if not rows:
+        return jsonify(
+            {
+                "current_user_consented": current_consented,
+                "consented_analyses_count": 0,
+                "average_ats_score": None,
+                "average_jd_match_score": None,
+                "most_frequently_missing_skills": [],
+                "most_common_weaknesses": [],
+                "skill_demand": [],
+                "score_distribution": [],
+                "compatibility_trend": [],
+            }
+        )
+
+    ats_scores = [int(r["ats_score"]) for r in rows if r["ats_score"] is not None]
+    jd_scores = [int(r["jd_match_score"]) for r in rows if r["jd_match_score"] is not None]
+
+    missing_counter: Counter = Counter()
+    weakness_counter: Counter = Counter()
+    demand_counter: Counter = Counter()
+    buckets = {"0–39%": 0, "40–59%": 0, "60–79%": 0, "80–100%": 0}
+    by_day: dict[str, list[int]] = {}
+
+    for r in rows:
+        primary_score = r["jd_match_score"] if r["jd_match_score"] is not None else r["ats_score"]
+        if primary_score < 40:
+            buckets["0–39%"] += 1
+        elif primary_score < 60:
+            buckets["40–59%"] += 1
+        elif primary_score < 80:
+            buckets["60–79%"] += 1
+        else:
+            buckets["80–100%"] += 1
+
+        day = r["created_at"][:10]
+        by_day.setdefault(day, []).append(int(primary_score))
+
+        try:
+            res = json.loads(r["result_json"] or "{}")
+        except Exception:
+            res = {}
+
+        for sk in res.get("missing_skills") or []:
+            missing_counter[str(sk)] += 1
+        for sk in res.get("required_skills") or []:
+            demand_counter[str(sk)] += 1
+        for wk in res.get("weak_sections") or []:
+            if isinstance(wk, dict) and wk.get("section"):
+                weakness_counter[str(wk["section"])] += 1
+        for fmt in res.get("formatting_issues") or []:
+            weakness_counter[str(fmt)] += 1
+
+    trend = []
+    if len(by_day) >= 2:
+        trend = [
+            {"date": day, "avg_score": round(sum(vals) / len(vals)), "count": len(vals)}
+            for day, vals in sorted(by_day.items())[-14:]
+        ]
+
+    return jsonify(
+        {
+            "current_user_consented": current_consented,
+            "consented_analyses_count": len(rows),
+            "average_ats_score": round(sum(ats_scores) / len(ats_scores)) if ats_scores else None,
+            "average_jd_match_score": round(sum(jd_scores) / len(jd_scores)) if jd_scores else None,
+            "most_frequently_missing_skills": [{"skill": k, "count": v} for k, v in missing_counter.most_common(8)],
+            "most_common_weaknesses": [{"issue": k, "count": v} for k, v in weakness_counter.most_common(8)],
+            "skill_demand": [{"skill": k, "count": v} for k, v in demand_counter.most_common(8)],
+            "score_distribution": [{"band": k, "count": v} for k, v in buckets.items()],
+            "compatibility_trend": trend,
+        }
+    )
+
+
 @app.route("/api/analytics", methods=["GET"])
 @require_auth
 def get_analytics():
+    """Personal analysis summary & activity feed for the authenticated user's Overview."""
     user = g.current_user
     with db_session() as conn:
-        resumes = conn.execute(
-            "SELECT id, title, template, status, completion_pct, last_ats_score, created_at, updated_at FROM resumes WHERE user_id = ? ORDER BY updated_at DESC",
+        analyses = conn.execute(
+            """
+            SELECT id, resume_id, resume_label, job_title, ats_score, jd_match_score, keyword_coverage_pct, result_json, created_at
+            FROM analysis_runs
+            WHERE user_id = ?
+            ORDER BY created_at DESC
+            LIMIT 20
+            """,
             (user["id"],),
         ).fetchall()
         events = conn.execute(
-            "SELECT id, resume_id, event_type, score, metadata_json, created_at FROM activity_events WHERE user_id = ? ORDER BY created_at ASC",
+            """
+            SELECT id, resume_id, event_type, score, metadata_json, created_at
+            FROM activity_events
+            WHERE user_id = ? AND event_type IN ('ats_analyzed', 'jd_matched', 'ai_optimized', 'pdf_parsed')
+            ORDER BY created_at DESC
+            LIMIT 12
+            """,
             (user["id"],),
         ).fetchall()
 
-    resume_list = [dict(r) for r in resumes]
-    scored_resumes = [r["last_ats_score"] for r in resume_list if r["last_ats_score"] is not None]
-    avg_ats_score = round(sum(scored_resumes) / len(scored_resumes)) if scored_resumes else None
-    avg_completion = round(sum(r["completion_pct"] for r in resume_list) / len(resume_list)) if resume_list else 0
-
-    ats_history = []
-    jd_matches = []
-    weakness_counter: Counter = Counter()
+    recent_analyses = []
     recommendations_feed: list[str] = []
-    activity_by_day: Counter = Counter()
-    optimizations_count = 0
-    exports_count = 0
-
-    for ev in events:
-        day = ev["created_at"][:10]
-        activity_by_day[day] += 1
+    for a in analyses:
         try:
-            meta = json.loads(ev["metadata_json"] or "{}")
+            res = json.loads(a["result_json"] or "{}")
         except Exception:
-            meta = {}
-
-        etype = ev["event_type"]
-        if etype in ("ats_analyzed", "jd_matched") and ev["score"] is not None:
-            ats_history.append(
-                {
-                    "id": ev["id"],
-                    "resume_id": ev["resume_id"],
-                    "date": ev["created_at"],
-                    "score": ev["score"],
-                    "type": etype,
-                    "label": meta.get("role_focus") or "ATS Scan",
-                    "coverage_pct": meta.get("coverage_pct"),
-                }
-            )
-            for v in meta.get("violations") or []:
-                weakness_counter[v] += 1
-            for rec in meta.get("recommendations") or []:
-                if rec not in recommendations_feed:
-                    recommendations_feed.append(rec)
-
-        if etype == "jd_matched":
-            jd_matches.append(
-                {
-                    "id": ev["id"],
-                    "resume_id": ev["resume_id"],
-                    "role": meta.get("role_focus") or "Job Match",
-                    "score": ev["score"],
-                    "coverage_pct": meta.get("coverage_pct"),
-                    "missing_skills": meta.get("missing_skills") or [],
-                    "date": ev["created_at"],
-                }
-            )
-        if etype == "ai_optimized":
-            optimizations_count += 1
-        if etype in ("pdf_exported", "docx_exported"):
-            exports_count += 1
+            res = {}
+        for rec in res.get("recommendations") or []:
+            if rec not in recommendations_feed:
+                recommendations_feed.append(rec)
+        recent_analyses.append(
+            {
+                "id": a["id"],
+                "resume_id": a["resume_id"],
+                "resume_label": a["resume_label"],
+                "job_title": a["job_title"] or a["resume_label"],
+                "ats_score": a["ats_score"],
+                "jd_match_score": a["jd_match_score"],
+                "keyword_coverage_pct": a["keyword_coverage_pct"],
+                "created_at": a["created_at"],
+            }
+        )
 
     recent_events = []
-    for ev in reversed(events[-20:]):
+    for ev in events:
         try:
             meta = json.loads(ev["metadata_json"] or "{}")
         except Exception:
@@ -774,28 +957,8 @@ def get_analytics():
 
     return jsonify(
         {
-            "summary": {
-                "total_resumes": len(resume_list),
-                "active_resumes": sum(1 for r in resume_list if r["status"] == "active"),
-                "optimizations_count": optimizations_count,
-                "exports_count": exports_count,
-                "analyses_count": len(ats_history),
-                "average_ats_score": avg_ats_score,
-                "average_completion_pct": avg_completion,
-            },
-            "ats_history": ats_history,
-            "jd_match_history": list(reversed(jd_matches)),
-            "frequent_weaknesses": [
-                {"issue": issue, "count": count} for issue, count in weakness_counter.most_common(6)
-            ],
+            "recent_analyses": recent_analyses,
             "recent_recommendations": recommendations_feed[:5],
-            "activity_trend": [
-                {"date": day, "count": count} for day, count in sorted(activity_by_day.items())[-14:]
-            ],
-            "resume_completion": [
-                {"id": r["id"], "title": r["title"], "completion_pct": r["completion_pct"], "last_ats_score": r["last_ats_score"]}
-                for r in resume_list
-            ],
             "recent_activity": recent_events,
         }
     )
