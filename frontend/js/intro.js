@@ -1,25 +1,27 @@
 /**
- * ReZoom AI — 6-Scene Resume Transformation Opening Animation
- * Coordinates a smooth ~950ms background morph and hero reveal into the landing page.
+ * ReZoom AI — 3-Stage Intro Animation & White-Screen Bridge
+ * Stage 1: Existing 5-scene resume transformation (~4.9s)
+ * Stage 2: Smooth dark -> pure #FFFFFF transition (~600ms) + white bridge (~200ms)
+ * Stage 3: White screen fades cleanly as hero elements reveal individually
  */
 
 import { brandSymbolSVG } from './logo.js';
 
 const SESSION_KEY = 'rezoom_intro_seen';
 
-function releaseLandingImmediate() {
+function showLandingImmediately() {
   document.body.classList.remove('intro-pending');
   document.body.classList.add('intro-revealed');
 }
 
 export function initOpeningIntro() {
   if (sessionStorage.getItem(SESSION_KEY) === '1') {
-    releaseLandingImmediate();
+    showLandingImmediately();
     return;
   }
   if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
     sessionStorage.setItem(SESSION_KEY, '1');
-    releaseLandingImmediate();
+    showLandingImmediately();
     return;
   }
 
@@ -108,42 +110,43 @@ export function initOpeningIntro() {
 
   const caption = overlay.querySelector('#rz-intro-caption');
   const timers = [];
-  let finished = false;
+  let transitioning = false;
 
-  const transitionToSite = (immediate = false) => {
-    if (finished) return;
-    finished = true;
+  const schedule = (ms, fn) => {
+    const id = setTimeout(fn, ms);
+    timers.push(id);
+    return id;
+  };
+
+  const runWhiteBridgeAndReveal = (fastSkip = false) => {
+    if (transitioning) return;
+    transitioning = true;
     timers.forEach((t) => clearTimeout(t));
     sessionStorage.setItem(SESSION_KEY, '1');
     document.removeEventListener('keydown', onEsc);
 
-    if (immediate) {
-      overlay.classList.add('rz-intro-morph', 'rz-intro-exit');
-      releaseLandingImmediate();
-      setTimeout(() => overlay.remove(), 450);
-      return;
-    }
+    // Stage 2: Smooth dark-to-white transition (600ms normal, 220ms on Skip)
+    overlay.classList.add('rz-intro-white');
+    const toWhiteMs = fastSkip ? 220 : 620;
+    const bridgeHoldMs = fastSkip ? 80 : 190;
 
-    // Scene 6: Gradual background morph + coordinated landing hero entrance (~950ms)
-    overlay.dataset.scene = '6';
-    overlay.classList.add('rz-intro-morph');
-    requestAnimationFrame(() => {
-      document.body.classList.remove('intro-pending');
-      document.body.classList.add('intro-revealed');
-      overlay.classList.add('rz-intro-exit');
-    });
-    setTimeout(() => overlay.remove(), 960);
+    setTimeout(() => {
+      // Pure #FFFFFF white bridge established — Stage 3: reveal landing page cleanly
+      overlay.classList.add('rz-intro-reveal');
+      showLandingImmediately();
+      setTimeout(() => {
+        overlay.remove();
+      }, 560);
+    }, toWhiteMs + bridgeHoldMs);
   };
 
   const onEsc = (e) => {
-    if (e.key === 'Escape') transitionToSite(true);
+    if (e.key === 'Escape') runWhiteBridgeAndReveal(true);
   };
   document.addEventListener('keydown', onEsc);
-  overlay.querySelector('#rz-intro-skip-btn').addEventListener('click', () => transitionToSite(true));
+  overlay.querySelector('#rz-intro-skip-btn').addEventListener('click', () => runWhiteBridgeAndReveal(true));
 
-  const schedule = (ms, fn) => timers.push(setTimeout(fn, ms));
-
-  // Storyboard timeline
+  // Stage 1: Existing 5-scene timeline preserved
   schedule(950, () => {
     overlay.dataset.scene = '2';
     caption.textContent = 'RESTRUCTURING HIERARCHY';
@@ -160,10 +163,10 @@ export function initOpeningIntro() {
     overlay.dataset.scene = '5';
     caption.textContent = '';
   });
-  schedule(4950, () => transitionToSite(false));
+  schedule(4950, () => runWhiteBridgeAndReveal(false));
 
-  // Failsafe unlock in case a browser throttles timers
-  schedule(7000, () => {
-    if (!finished) transitionToSite(true);
+  // Hard safety unlock
+  schedule(7600, () => {
+    if (!transitioning) runWhiteBridgeAndReveal(true);
   });
 }

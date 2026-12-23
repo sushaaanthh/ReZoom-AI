@@ -4,6 +4,7 @@
 
 import { initAmbientLighting, initMagneticButtons, escapeHtml, openModal } from './interactions.js';
 import { initOpeningIntro } from './intro.js';
+import { initScrollReveals } from './reveal.js';
 import { RESUME_TEMPLATES, renderResumeHTML, renderTemplateThumbnail } from './templates.js';
 
 const HERO_SAMPLE_RESUME = {
@@ -69,8 +70,8 @@ function renderTemplateGallery() {
   const grid = document.getElementById('landing-template-grid');
   if (!grid) return;
   grid.innerHTML = RESUME_TEMPLATES.map(
-    (tpl) => `
-      <article class="template-showcase-card">
+    (tpl, idx) => `
+      <article class="template-showcase-card" data-reveal="scale" data-reveal-delay="${idx % 3}">
         <div class="template-thumb">${renderTemplateThumbnail(tpl.id)}</div>
         <div class="template-card-body">
           <div>
@@ -121,6 +122,7 @@ document.addEventListener('DOMContentLoaded', () => {
   renderHeroPreview('classic');
   window.addEventListener('resize', () => renderHeroPreview(activeHeroTpl));
   renderTemplateGallery();
+  initScrollReveals();
   initLegalModals();
   initMagneticButtons();
   initAmbientLighting();
