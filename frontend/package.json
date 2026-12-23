@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "postinstall": "npm rebuild esbuild",
-    "build": "npx --no-install vite build",
+    "build": "node ./node_modules/vite/bin/vite.js build",
     "preview": "vite preview"
   },
   "devDependencies": {
