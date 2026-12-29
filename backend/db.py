@@ -73,6 +73,22 @@ def get_connection() -> PostgresConnection:
             "DATABASE_URL must use the Supabase Session Pooler URI from the Connect panel "
             "(session mode, port 5432), not the direct database host."
         )
+    # Log only non-secret connection metadata to diagnose deployment configuration.
+    # Never print or expose the password or the full DATABASE_URL.
+    from urllib.parse import urlsplit
+    try:
+        parsed_url = urlsplit(_DATABASE_URL)
+        print(
+            "[rezoom-db] connection target "
+            f"user={parsed_url.username or '<missing>'} "
+            f"host={parsed_url.hostname or '<missing>'} "
+            f"port={parsed_url.port or 5432} "
+            f"database={parsed_url.path.lstrip('/') or '<missing>'}",
+            flush=True,
+        )
+    except Exception as exc:
+        print(f"[rezoom-db] could not parse DATABASE_URL metadata ({type(exc).__name__})", flush=True)
+
     raw = psycopg2.connect(
         _DATABASE_URL,
         connect_timeout=10,
