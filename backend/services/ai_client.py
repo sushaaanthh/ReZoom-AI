@@ -167,20 +167,20 @@ def check_ai_health(force_live: bool = False) -> dict:
         # Lightweight models list call verifies key & connectivity without burning inference tokens
         models_resp = client.models.list()
         available_ids = {m.id for m in getattr(models_resp, "data", [])}
-        model_ready = model in available_ids if available_ids else True
+        model_ready = model in available_ids
         latency_ms = int((time.time() - start) * 1000)
 
         result = {
-            "available": True,
+            "available": model_ready,
             "configured": True,
             "model": model,
             "model_verified": model_ready,
             "latency_ms": latency_ms,
-            "status": "operational" if model_ready else "degraded",
+            "status": "operational" if model_ready else "model_unavailable",
             "message": (
                 f"Connected to Groq ({model})"
                 if model_ready
-                else f"Connected, but configured model '{model}' was not in model list."
+                else f"Groq is reachable, but configured model '{model}' is unavailable."
             ),
         }
     except Exception as exc:
