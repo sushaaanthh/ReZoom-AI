@@ -5,8 +5,6 @@
 ReZoom AI is an AI-assisted resume workspace for creating, improving, and tailoring resumes to specific roles. It combines a structured resume editor, reusable templates, resume import, AI writing suggestions, ATS-style analysis, job-description matching, version history, and document exports.
 
 - **Live application:** https://re-zoom-ai.vercel.app
-- **Backend API:** https://rezoom-backend.onrender.com
-- **Repository:** https://github.com/sushaaanthh/ReZoom-AI
 
 ---
 
