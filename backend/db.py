@@ -66,6 +66,17 @@ def get_connection() -> PostgresConnection:
             "DATABASE_URL is not configured. Set it to the Supabase PostgreSQL "
             "Session Pooler connection string in the backend environment."
         )
+    # Render Free instances are IPv4-only. Supabase direct DB host resolves to IPv6
+    # on this project, so production must use the Session Pooler endpoint.
+    from urllib.parse import urlsplit, urlunsplit
+    parts = urlsplit(_DATABASE_URL)
+    if not parts.scheme.startswith("postgres"):
+        raise RuntimeError("DATABASE_URL must be a PostgreSQL connection URI.")
+    if ".pooler.supabase.com" not in (parts.hostname or ""):
+        raise RuntimeError(
+            "DATABASE_URL must use the Supabase Session Pooler connection URI (IPv4), "
+            "not the direct db.<project>.supabase.co host."
+        )
     raw = psycopg2.connect(
         _DATABASE_URL,
         connect_timeout=10,
