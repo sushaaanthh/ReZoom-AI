@@ -138,7 +138,7 @@ python -m pip install gunicorn
 gunicorn --bind 127.0.0.1:5000 app:app
 ```
 
-The backend initializes the required PostgreSQL tables and indexes in Supabase when the application starts. Set `DATABASE_URL` on the backend service to the Supabase Session Pooler connection string (port 5432); do not expose this value in frontend variables.
+The backend initializes the required PostgreSQL tables and indexes in Supabase when the application starts. Set `DATABASE_URL` on the backend service to the Supabase Session Pooler connection string (session mode, port 5432); the direct database host is not suitable for the IPv4-only Render Free instance. Keep this secret on the backend only.
 
 ### 3. Start the frontend
 
