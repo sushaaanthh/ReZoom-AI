@@ -52,7 +52,7 @@ ReZoom AI is an AI-assisted resume workspace for creating, improving, and tailor
 | Document generation | PDF/LaTeX and DOCX export services |
 | Deployment | Vercel (frontend), Render (backend) |
 
-The backend source currently defines a SQLite persistence layer in `backend/db.py`. A `DATABASE_URL` environment variable alone does not switch the application to PostgreSQL; a PostgreSQL adapter/migration must be present in the deployed source for Supabase to be used as the application database.
+The backend uses Supabase PostgreSQL through `DATABASE_URL`. The production connection should use the Supabase Session Pooler (session mode) URI with SSL enabled.
 
 ---
 
@@ -140,7 +140,7 @@ python -m pip install gunicorn
 gunicorn --bind 127.0.0.1:5000 app:app
 ```
 
-The backend initializes its SQLite database under `backend/data/` when the application starts.
+The backend initializes the required PostgreSQL tables and indexes in Supabase when the application starts. Set `DATABASE_URL` on the backend service to the Supabase Session Pooler connection string (port 5432); do not expose this value in frontend variables.
 
 ### 3. Start the frontend
 
