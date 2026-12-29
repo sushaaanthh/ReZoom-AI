@@ -1,29 +1,79 @@
 """
-SQLite persistence layer for users, resumes, version history, analytics, and notifications.
-All user-owned records are strictly scoped by user_id.
-"""
+PostgreSQL persistence layer for ReZoom AI.
 
+The application keeps its small SQLite-style DB API (qmark placeholders and
+row["column"] access) behind this adapter, while all production data lives in
+Supabase Postgres. Set DATABASE_URL to the Supabase Session Pooler URI.
+"""
 from contextlib import contextmanager
 from datetime import datetime, timezone
 import json
 import os
-import sqlite3
+import re
 import uuid
 
-from config import DATA_DIR, DB_PATH
+import psycopg2
+from psycopg2.extras import RealDictCursor
+
+from config import DATA_DIR
+
+_DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
+_PLACEHOLDER_RE = re.compile(r"\?")
 
 
 def utc_now_iso() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
 
 
-def get_connection() -> sqlite3.Connection:
-    os.makedirs(DATA_DIR, exist_ok=True)
-    conn = sqlite3.connect(DB_PATH, timeout=15.0)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys = ON;")
-    conn.execute("PRAGMA journal_mode = WAL;")
-    return conn
+def _sql_placeholders(sql: str) -> str:
+    # The repository's existing queries use SQLite qmark placeholders.
+    # PostgreSQL's psycopg2 driver uses %s placeholders.
+    return _PLACEHOLDER_RE.sub("%s", sql)
+
+
+class PostgresConnection:
+    """Small compatibility wrapper for the DB methods used by this app."""
+
+    def __init__(self, raw_connection):
+        self._connection = raw_connection
+
+    def execute(self, sql: str, params=()):
+        cursor = self._connection.cursor()
+        cursor.execute(_sql_placeholders(sql), params or ())
+        return cursor
+
+    def executescript(self, script: str):
+        cursor = self._connection.cursor()
+        for statement in script.split(";"):
+            statement = statement.strip()
+            if statement:
+                cursor.execute(statement)
+        cursor.close()
+
+    def commit(self):
+        self._connection.commit()
+
+    def rollback(self):
+        self._connection.rollback()
+
+    def close(self):
+        self._connection.close()
+
+
+def get_connection() -> PostgresConnection:
+    if not _DATABASE_URL:
+        raise RuntimeError(
+            "DATABASE_URL is not configured. Set it to the Supabase PostgreSQL "
+            "Session Pooler connection string in the backend environment."
+        )
+    raw = psycopg2.connect(
+        _DATABASE_URL,
+        connect_timeout=10,
+        sslmode="require",
+        cursor_factory=RealDictCursor,
+        application_name="rezoom-ai",
+    )
+    return PostgresConnection(raw)
 
 
 @contextmanager
@@ -40,6 +90,7 @@ def db_session():
 
 
 def init_db() -> None:
+    """Create the application's tables and indexes if they do not exist."""
     with db_session() as conn:
         conn.executescript(
             """
@@ -48,7 +99,7 @@ def init_db() -> None:
                 name TEXT NOT NULL,
                 email TEXT NOT NULL UNIQUE,
                 password_hash TEXT NOT NULL,
-                is_guest INTEGER NOT NULL DEFAULT 0,
+                is_guest SMALLINT NOT NULL DEFAULT 0,
                 avatar_url TEXT DEFAULT '',
                 preferences_json TEXT NOT NULL DEFAULT '{}',
                 notification_prefs_json TEXT NOT NULL DEFAULT '{}',
@@ -58,17 +109,16 @@ def init_db() -> None:
 
             CREATE TABLE IF NOT EXISTS password_resets (
                 id TEXT PRIMARY KEY,
-                user_id TEXT NOT NULL,
+                user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                 token_hash TEXT NOT NULL,
                 expires_at TEXT NOT NULL,
                 used_at TEXT,
-                created_at TEXT NOT NULL,
-                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+                created_at TEXT NOT NULL
             );
 
             CREATE TABLE IF NOT EXISTS resumes (
                 id TEXT PRIMARY KEY,
-                user_id TEXT NOT NULL,
+                user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                 title TEXT NOT NULL,
                 template TEXT NOT NULL DEFAULT 'classic',
                 status TEXT NOT NULL DEFAULT 'active',
@@ -76,58 +126,52 @@ def init_db() -> None:
                 completion_pct INTEGER NOT NULL DEFAULT 0,
                 last_ats_score INTEGER,
                 created_at TEXT NOT NULL,
-                updated_at TEXT NOT NULL,
-                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+                updated_at TEXT NOT NULL
             );
-
-            CREATE INDEX IF NOT EXISTS idx_resumes_user ON resumes(user_id, status, updated_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_resumes_user
+                ON resumes(user_id, status, updated_at DESC);
 
             CREATE TABLE IF NOT EXISTS resume_versions (
                 id TEXT PRIMARY KEY,
-                resume_id TEXT NOT NULL,
-                user_id TEXT NOT NULL,
+                resume_id TEXT NOT NULL REFERENCES resumes(id) ON DELETE CASCADE,
+                user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                 version_number INTEGER NOT NULL,
                 label TEXT NOT NULL,
                 template TEXT NOT NULL,
                 data_json TEXT NOT NULL,
-                created_at TEXT NOT NULL,
-                FOREIGN KEY (resume_id) REFERENCES resumes(id) ON DELETE CASCADE,
-                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+                created_at TEXT NOT NULL
             );
-
-            CREATE INDEX IF NOT EXISTS idx_versions_resume ON resume_versions(resume_id, version_number DESC);
+            CREATE INDEX IF NOT EXISTS idx_versions_resume
+                ON resume_versions(resume_id, version_number DESC);
 
             CREATE TABLE IF NOT EXISTS activity_events (
                 id TEXT PRIMARY KEY,
-                user_id TEXT NOT NULL,
-                resume_id TEXT,
+                user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                resume_id TEXT REFERENCES resumes(id) ON DELETE SET NULL,
                 event_type TEXT NOT NULL,
                 score INTEGER,
                 metadata_json TEXT NOT NULL DEFAULT '{}',
-                created_at TEXT NOT NULL,
-                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
-                FOREIGN KEY (resume_id) REFERENCES resumes(id) ON DELETE SET NULL
+                created_at TEXT NOT NULL
             );
-
-            CREATE INDEX IF NOT EXISTS idx_activity_user ON activity_events(user_id, created_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_activity_user
+                ON activity_events(user_id, created_at DESC);
 
             CREATE TABLE IF NOT EXISTS notifications (
                 id TEXT PRIMARY KEY,
-                user_id TEXT NOT NULL,
+                user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                 type TEXT NOT NULL DEFAULT 'info',
                 title TEXT NOT NULL,
                 message TEXT NOT NULL,
                 read_at TEXT,
-                created_at TEXT NOT NULL,
-                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+                created_at TEXT NOT NULL
             );
-
-            CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, created_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_notifications_user
+                ON notifications(user_id, created_at DESC);
 
             CREATE TABLE IF NOT EXISTS analysis_runs (
                 id TEXT PRIMARY KEY,
-                user_id TEXT NOT NULL,
-                resume_id TEXT,
+                user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                resume_id TEXT REFERENCES resumes(id) ON DELETE SET NULL,
                 resume_label TEXT NOT NULL,
                 job_title TEXT NOT NULL DEFAULT '',
                 job_description_excerpt TEXT NOT NULL DEFAULT '',
@@ -135,12 +179,10 @@ def init_db() -> None:
                 jd_match_score INTEGER,
                 keyword_coverage_pct INTEGER,
                 result_json TEXT NOT NULL,
-                created_at TEXT NOT NULL,
-                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
-                FOREIGN KEY (resume_id) REFERENCES resumes(id) ON DELETE SET NULL
+                created_at TEXT NOT NULL
             );
-
-            CREATE INDEX IF NOT EXISTS idx_analysis_runs_user ON analysis_runs(user_id, created_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_analysis_runs_user
+                ON analysis_runs(user_id, created_at DESC);
             """
         )
 
@@ -174,40 +216,20 @@ def compute_completion_pct(data: dict) -> int:
     return int(round((sum(checks) / len(checks)) * 100))
 
 
-def log_activity(
-    conn: sqlite3.Connection,
-    user_id: str,
-    event_type: str,
-    resume_id: str | None = None,
-    score: int | None = None,
-    metadata: dict | None = None,
-) -> str:
+def log_activity(conn, user_id: str, event_type: str, resume_id: str | None = None,
+                 score: int | None = None, metadata: dict | None = None) -> str:
     event_id = str(uuid.uuid4())
     conn.execute(
         """
         INSERT INTO activity_events (id, user_id, resume_id, event_type, score, metadata_json, created_at)
         VALUES (?, ?, ?, ?, ?, ?, ?)
         """,
-        (
-            event_id,
-            user_id,
-            resume_id,
-            event_type,
-            score,
-            json.dumps(metadata or {}),
-            utc_now_iso(),
-        ),
+        (event_id, user_id, resume_id, event_type, score, json.dumps(metadata or {}), utc_now_iso()),
     )
     return event_id
 
 
-def create_notification(
-    conn: sqlite3.Connection,
-    user_id: str,
-    notif_type: str,
-    title: str,
-    message: str,
-) -> str:
+def create_notification(conn, user_id: str, notif_type: str, title: str, message: str) -> str:
     notif_id = str(uuid.uuid4())
     conn.execute(
         """
