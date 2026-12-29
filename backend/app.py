@@ -10,13 +10,12 @@ import os
 import tempfile
 import uuid
 
-from flask import Flask, g, jsonify, request, send_file, send_from_directory
+from flask import Flask, g, jsonify, request, send_file
 from flask_cors import CORS
 
 from auth import auth_bp, get_current_user, require_auth
 from config import (
     ALLOWED_TEMPLATES,
-    FRONTEND_DIR,
     MAX_UPLOAD_BYTES,
     get_cors_origins,
     get_groq_model,
@@ -44,7 +43,7 @@ from services.parser import PDFValidationError, extract_and_structure, normalize
 
 logger = logging.getLogger("rezoom.app")
 
-app = Flask(__name__, static_folder=FRONTEND_DIR, static_url_path="")
+app = Flask(__name__)
 app.secret_key = get_secret_key()
 app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_BYTES
 
@@ -119,9 +118,7 @@ def handle_pdf_error(err: PDFValidationError):
 
 @app.errorhandler(404)
 def handle_not_found(_err):
-    if request.path.startswith("/api/"):
-        return jsonify({"error": "Endpoint not found.", "code": "NOT_FOUND"}), 404
-    return send_from_directory(app.static_folder, "index.html"), 404
+    return jsonify({"error": "Endpoint not found.", "code": "NOT_FOUND"}), 404
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -129,12 +126,17 @@ def handle_not_found(_err):
 # ─────────────────────────────────────────────────────────────────────────────
 @app.route("/")
 def serve_index():
-    return send_from_directory(app.static_folder, "index.html")
+    return jsonify({
+        "service": "ReZoom AI API",
+        "status": "online",
+        "health": "/api/health",
+        "ai_health": "/api/health/ai",
+    })
 
 
-@app.route("/dashboard.html")
-def serve_dashboard():
-    return send_from_directory(app.static_folder, "dashboard.html")
+@app.route("/healthz", methods=["GET"])
+def render_health_check():
+    return health_check()
 
 
 # ─────────────────────────────────────────────────────────────────────────────
