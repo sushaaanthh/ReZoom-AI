@@ -416,9 +416,10 @@ export class ResumeBuilderController {
           <button type="button" class="btn btn-outline btn-sm" id="builder-redo" ${this.redoStack.length ? '' : 'disabled'} title="Redo (Ctrl+Shift+Z)">Redo</button>
           <button type="button" class="btn btn-outline btn-sm" id="builder-versions">Versions</button>
           <button type="button" class="btn btn-outline btn-sm" id="builder-duplicate">Duplicate</button>
-          <button type="button" class="btn btn-outline btn-sm" id="builder-print">Print</button>
-          <button type="button" class="btn btn-outline btn-sm" id="builder-export-docx">DOCX</button>
-          <button type="button" class="btn btn-primary btn-sm" id="builder-export-pdf">Download PDF</button>
+          <button type="button" class="btn btn-primary btn-sm" id="builder-print" title="Download resume as PDF" aria-label="Download PDF">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M5 17v3h14v-3"/></svg>
+            PDF
+          </button>
         </div>
       </div>
 
@@ -1013,44 +1014,6 @@ export class ResumeBuilderController {
       run().catch(() => {});
     });
 
-    // PDF & DOCX Exports
-    r.querySelector('#builder-export-pdf')?.addEventListener('click', () => {
-      const stageHost = r.querySelector('#builder-stage-host');
-      const run = () =>
-        runStagedTask(stageHost, {
-          title: 'Exporting PDF Document',
-          stages: ['Preparing document', `Applying ${this.template} template`, 'Generating final PDF'],
-          onRetry: run,
-          taskFn: (signal) =>
-            api.generatePDF(
-              { ...this.data, template: this.template, resume_id: this.activeResume?.id },
-              signal
-            ),
-        }).then((url) => {
-          if (!url) return;
-          triggerBlobDownload(url, `${(this.title || 'ReZoom_Resume').replace(/\s+/g, '_')}.pdf`);
-          showToast('PDF downloaded.');
-          this.onResumesChanged?.();
-        });
-      run().catch(() => {});
-    });
 
-    r.querySelector('#builder-export-docx')?.addEventListener('click', () => {
-      const stageHost = r.querySelector('#builder-stage-host');
-      const run = () =>
-        runStagedTask(stageHost, {
-          title: 'Exporting DOCX Document',
-          stages: ['Preparing structured content', 'Formatting Word document'],
-          onRetry: run,
-          taskFn: (signal) =>
-            api.generateDOCX({ ...this.data, template: this.template, resume_id: this.activeResume?.id }, signal),
-        }).then((url) => {
-          if (!url) return;
-          triggerBlobDownload(url, `${(this.title || 'ReZoom_Resume').replace(/\s+/g, '_')}.docx`);
-          showToast('DOCX downloaded.');
-          this.onResumesChanged?.();
-        });
-      run().catch(() => {});
-    });
   }
 }
