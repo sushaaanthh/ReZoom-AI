@@ -91,10 +91,11 @@ function renderTemplateGallery() {
 function initLegalModals() {
   const docs = {
     privacy: {
-      title: 'Privacy Policy',
-      body: `<p class="text-sm text-secondary mb-3">ReZoom AI keeps every user's resumes, version history, and job analyses private to their account.</p>
-             <p class="text-sm text-secondary mb-3">Uploaded PDFs are processed solely to extract your resume text into your editor. Optional anonymised platform benchmarks are disabled by default unless you opt in.</p>
-             <p class="text-sm text-secondary">You can download a copy of your account data or permanently delete your account and all saved documents at any time from Settings.</p>`,
+      title: 'Privacy & Data Use',
+      body: `<p class="text-sm text-secondary mb-3">ReZoom AI stores account details and the resumes you choose to save so the workspace can provide its features. Do not upload information you are not comfortable processing through this service.</p>
+             <p class="text-sm text-secondary mb-3">Resume text submitted for AI features is sent to the configured AI provider (Groq) to generate the requested result. The application is hosted on Vercel and uses Supabase PostgreSQL for account and resume data. These providers process data under their own terms and policies.</p>
+             <p class="text-sm text-secondary mb-3">You can export available account data or request account deletion from Settings. Deletion removes application records, subject to operational backups or retention obligations outside the application's direct control.</p>
+             <p class="text-sm text-secondary">This beta does not sell resume data. Avoid uploading government IDs, financial details, or information that is not needed for a resume. Contact the project through the GitHub feedback link for privacy questions.</p>`,
     },
     terms: {
       title: 'Terms of Service',
