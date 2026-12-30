@@ -271,7 +271,7 @@ export function renderJDMatcherView(
     onConsentChanged,
   }
 ) {
-  let subTab = initialSubTab === 'platform' ? 'platform' : 'workspace';
+  let subTab = 'workspace';
   let savedAnalyses = [];
   let selectedAnalysisId = initialAnalysisId;
 
@@ -281,10 +281,6 @@ export function renderJDMatcherView(
         <span class="section-index">CENTRAL ANALYSIS WORKSPACE</span>
         <h2 class="font-display" style="font-size:2.4rem;">JD Matcher &amp; ATS Diagnostics</h2>
         <p class="text-secondary text-sm">Upload a resume → Add a job description → Understand your compatibility → Improve your chances.</p>
-      </div>
-      <div class="flex gap-2" role="tablist" aria-label="JD Matcher views">
-        <button type="button" class="btn ${subTab === 'workspace' ? 'btn-ink' : 'btn-outline'} btn-sm" data-jm-subtab="workspace">My Resume Analysis</button>
-        <button type="button" class="btn ${subTab === 'platform' ? 'btn-ink' : 'btn-outline'} btn-sm" data-jm-subtab="platform">Platform Insights</button>
       </div>
     </div>
 
@@ -331,7 +327,6 @@ export function renderJDMatcherView(
       <div id="jm-results-host" class="mt-6"></div>
     </div>
 
-    <div id="jm-platform-panel" class="${subTab === 'platform' ? '' : 'hidden'}"></div>
   `;
 
   let stagedPendingUpload = pendingParsedFile;
