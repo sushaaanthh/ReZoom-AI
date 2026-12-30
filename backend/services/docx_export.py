@@ -21,18 +21,18 @@ RELS_XML = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 </Relationships>"""
 
 
-def _p(text: str, bold: bool = False, size_half_pt: int = 21, space_after: int = 80, color: str = "0A0A0A", border_bottom: bool = False) -> str:
+def _p(text: str, bold: bool = False, size_half_pt: int = 21, space_after: int = 80, color: str = "0A0A0A", border_bottom: bool = False, align: str = "left", font: str = "Aptos", border_color: str = "0A0A0A") -> str:
     safe = escape(str(text or ""))
     b_tag = "<w:b/>" if bold else ""
     p_bdr = (
-        '<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="4" w:color="0A0A0A"/></w:pBdr>'
+        f'<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="4" w:color="{border_color}"/></w:pBdr>'
         if border_bottom
         else ""
     )
     return (
         f"<w:p>"
-        f"<w:pPr>{p_bdr}<w:spacing w:after=\"{space_after}\"/></w:pPr>"
-        f"<w:r><w:rPr>{b_tag}<w:color w:val=\"{color}\"/><w:sz w:val=\"{size_half_pt}\"/></w:rPr>"
+        f"<w:pPr><w:jc w:val=\"{align}\"/>{p_bdr}<w:spacing w:after=\"{space_after}\"/></w:pPr>"
+        f"<w:r><w:rPr><w:rFonts w:ascii=\"{font}\" w:hAnsi=\"{font}\"/>{b_tag}<w:color w:val=\"{color}\"/><w:sz w:val=\"{size_half_pt}\"/></w:rPr>"
         f"<w:t xml:space=\"preserve\">{safe}</w:t></w:r>"
         f"</w:p>"
     )
@@ -40,12 +40,26 @@ def _p(text: str, bold: bool = False, size_half_pt: int = 21, space_after: int =
 
 def generate_docx_bytes(data: dict) -> bytes:
     paragraphs: list[str] = []
+    template = str(data.get("template") or "classic").strip().lower()
+    if template not in {"classic", "modern", "minimal", "executive", "technical", "creative"}:
+        template = "classic"
+
+    # Keep each export's typography, alignment, density and accent treatment
+    # consistent with its corresponding live-preview template.
+    config = {
+        "classic":   {"header_align": "center", "font": "Georgia", "accent": "0A0A0A", "section_color": "0A0A0A", "name_size": 38, "margin": 1080},
+        "modern":    {"header_align": "left",   "font": "Aptos",   "accent": "FF5A1F", "section_color": "FF5A1F", "name_size": 36, "margin": 680},
+        "minimal":   {"header_align": "left",   "font": "Aptos",   "accent": "666666", "section_color": "666666", "name_size": 34, "margin": 1220},
+        "executive": {"header_align": "left",   "font": "Arial",   "accent": "FF5A1F", "section_color": "0A0A0A", "name_size": 42, "margin": 1080},
+        "technical": {"header_align": "left",   "font": "Arial",   "accent": "FF5A1F", "section_color": "0A0A0A", "name_size": 34, "margin": 820},
+        "creative":  {"header_align": "left",   "font": "Aptos",   "accent": "FF5A1F", "section_color": "FF5A1F", "name_size": 40, "margin": 680},
+    }[template]
 
     name = (data.get("name") or "Untitled Resume").strip()
-    paragraphs.append(_p(name, bold=True, size_half_pt=36, space_after=40))
+    paragraphs.append(_p(name, bold=True, size_half_pt=config["name_size"], space_after=40, color="0A0A0A", align=config["header_align"], font=config["font"]))
 
     if (data.get("headline") or "").strip():
-        paragraphs.append(_p(data["headline"].strip(), bold=False, size_half_pt=22, space_after=40, color="FF5A1F"))
+        paragraphs.append(_p(data["headline"].strip(), bold=True, size_half_pt=22, space_after=40, color=config["accent"], align=config["header_align"], font=config["font"]))
 
     contact = " | ".join(
         str(p).strip()
@@ -53,10 +67,10 @@ def generate_docx_bytes(data: dict) -> bytes:
         if p and str(p).strip()
     )
     if contact:
-        paragraphs.append(_p(contact, size_half_pt=18, space_after=140, color="444444"))
+        paragraphs.append(_p(contact, size_half_pt=18, space_after=140, color="444444", align=config["header_align"], font=config["font"]))
 
     def add_heading(title: str):
-        paragraphs.append(_p(title.upper(), bold=True, size_half_pt=22, space_after=90, border_bottom=True))
+        paragraphs.append(_p(title.upper(), bold=True, size_half_pt=22 if template != "technical" else 19, space_after=90 if template != "technical" else 55, color=config["section_color"], border_bottom=True, font=config["font"], border_color=config["accent"]))
 
     if (data.get("summary") or "").strip():
         add_heading("Professional Summary")
@@ -151,7 +165,7 @@ def generate_docx_bytes(data: dict) -> bytes:
     document_xml = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
-        f"<w:body>{''.join(paragraphs)}<w:sectPr><w:pgSz w:w=\"11906\" w:h=\"16838\"/></w:sectPr></w:body>"
+        f"<w:body>{''.join(paragraphs)}<w:sectPr><w:pgSz w:w=\"11906\" w:h=\"16838\"/><w:pgMar w:top=\"900\" w:right=\"{config['margin']}\" w:bottom=\"900\" w:left=\"{config['margin']}\" w:header=\"420\" w:footer=\"420\" w:gutter=\"0\"/></w:sectPr></w:body>"
         "</w:document>"
     )
 
