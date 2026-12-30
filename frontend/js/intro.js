@@ -133,6 +133,7 @@ export function initOpeningIntro() {
     const introWord = overlay.querySelector('.rz-brand-word');
     const landingWord = document.querySelector('.hero-headline-main');
     let morphClone = null;
+    const morphDuration = fastSkip ? 0 : 1350;
 
     if (introWord && landingWord && !fastSkip) {
       const from = introWord.getBoundingClientRect();
@@ -172,7 +173,7 @@ export function initOpeningIntro() {
         { transform: 'translate(0, 0) scale(1)', filter: 'blur(0px)', opacity: 1 },
         { transform: `translate(${dx}px, ${dy}px) scale(${scaleX}, ${scaleY})`, filter: 'blur(0px)', opacity: 1 },
       ], {
-        duration: 760,
+        duration: morphDuration,
         easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
         fill: 'forwards',
       });
@@ -183,14 +184,24 @@ export function initOpeningIntro() {
     setTimeout(() => {
       // Reveal the actual hero wordmark precisely as the travelling wordmark
       // arrives, then dissolve the remaining intro overlay.
-      if (landingWord) landingWord.style.visibility = '';
+      if (landingWord) {
+        landingWord.style.visibility = '';
+        if (morphClone) {
+          // The wordmark has already arrived: reveal it in place without replaying
+          // the hero's usual blur, fade, or upward entrance animation.
+          landingWord.style.opacity = '1';
+          landingWord.style.transform = 'none';
+          landingWord.style.filter = 'none';
+          landingWord.style.transition = 'none';
+        }
+      }
       morphClone?.remove();
       showLandingImmediately();
       requestAnimationFrame(() => {
         overlay.classList.add('rz-intro-reveal');
         setTimeout(() => overlay.remove(), 840);
       });
-    }, toWhiteMs + bridgeHoldMs);
+    }, Math.max(toWhiteMs + bridgeHoldMs, morphDuration + 100));
   };
 
   const onEsc = (e) => {
