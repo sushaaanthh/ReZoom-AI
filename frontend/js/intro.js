@@ -2,7 +2,7 @@
  * ReZoom AI — 3-Stage Intro Animation & White-Screen Bridge
  * Stage 1: Existing 5-scene resume transformation (~4.9s)
  * Stage 2: Smooth dark -> pure #FFFFFF transition (~600ms) + white bridge (~200ms)
- * Stage 3: White screen fades cleanly as hero elements reveal individually
+ * Stage 3: Landing page reveals beneath the white bridge as the overlay dissolves
  */
 
 import { brandSymbolSVG } from './logo.js';
@@ -131,15 +131,14 @@ export function initOpeningIntro() {
     const bridgeHoldMs = fastSkip ? 80 : 190;
 
     setTimeout(() => {
-      // Pure #FFFFFF white bridge established — Stage 3: reveal landing page cleanly
-      // Fade the intro to a clean white frame first. Keep the landing content
-      // hidden during this fade so the two layers never crossfade over each other.
-      overlay.classList.add('rz-intro-reveal');
-      setTimeout(() => {
-        overlay.remove();
-        // Reveal the actual page only after the intro layer is completely gone.
-        requestAnimationFrame(() => showLandingImmediately());
-      }, 560);
+      // Establish the white bridge, then reveal the landing page underneath it.
+      // The overlay dissolves as the page's own staggered reveal begins, avoiding
+      // a blank white frame or a hard dark-to-white flash at the end.
+      showLandingImmediately();
+      requestAnimationFrame(() => {
+        overlay.classList.add('rz-intro-reveal');
+        setTimeout(() => overlay.remove(), 840);
+      });
     }, toWhiteMs + bridgeHoldMs);
   };
 
