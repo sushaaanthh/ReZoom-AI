@@ -10,12 +10,13 @@ import os
 import tempfile
 import uuid
 
-from flask import Flask, g, jsonify, request, send_file
+from flask import Flask, g, jsonify, request, send_file, send_from_directory
 from flask_cors import CORS
 
 from auth import auth_bp, get_current_user, require_auth
 from config import (
     ALLOWED_TEMPLATES,
+    FRONTEND_DIR,
     MAX_UPLOAD_BYTES,
     get_cors_origins,
     get_groq_model,
@@ -43,7 +44,7 @@ from services.parser import PDFValidationError, extract_and_structure, normalize
 
 logger = logging.getLogger("rezoom.app")
 
-app = Flask(__name__)
+app = Flask(__name__, static_folder=FRONTEND_DIR, static_url_path='')
 app.secret_key = get_secret_key()
 app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_BYTES
 
@@ -126,12 +127,7 @@ def handle_not_found(_err):
 # ─────────────────────────────────────────────────────────────────────────────
 @app.route("/")
 def serve_index():
-    return jsonify({
-        "service": "ReZoom AI API",
-        "status": "online",
-        "health": "/api/health",
-        "ai_health": "/api/health/ai",
-    })
+    return send_from_directory(FRONTEND_DIR, "index.html")
 
 
 @app.route("/healthz", methods=["GET"])
