@@ -51,7 +51,14 @@ def _serializer() -> URLSafeTimedSerializer:
 
 
 def issue_token(user_id: str) -> str:
-    return _serializer().dumps({"uid": user_id})
+    session_id = str(uuid.uuid4())
+    expires_at = datetime.now(timezone.utc) + timedelta(seconds=TOKEN_TTL_SECONDS)
+    with db_session() as conn:
+        conn.execute(
+            "INSERT INTO auth_sessions (id, user_id, expires_at) VALUES (?, ?, ?)",
+            (session_id, user_id, expires_at.isoformat()),
+        )
+    return _serializer().dumps({"uid": user_id, "sid": session_id})
 
 
 def verify_token(token: str) -> str | None:
@@ -59,7 +66,15 @@ def verify_token(token: str) -> str | None:
         return None
     try:
         payload = _serializer().loads(token, max_age=TOKEN_TTL_SECONDS)
-        return payload.get("uid")
+        user_id, session_id = payload.get("uid"), payload.get("sid")
+        if not user_id or not session_id:
+            return None
+        with db_session() as conn:
+            active = conn.execute(
+                "SELECT id FROM auth_sessions WHERE id = ? AND user_id = ? AND revoked_at IS NULL AND expires_at > NOW()",
+                (session_id, user_id),
+            ).fetchone()
+        return user_id if active else None
     except (BadSignature, SignatureExpired):
         return None
 
@@ -259,6 +274,19 @@ def guest_session():
 
 @auth_bp.route("/api/auth/logout", methods=["POST"])
 def logout():
+    token = _extract_token_from_request()
+    if token:
+        try:
+            payload = _serializer().loads(token, max_age=TOKEN_TTL_SECONDS)
+            session_id = payload.get("sid")
+            if session_id:
+                with db_session() as conn:
+                    conn.execute(
+                        "UPDATE auth_sessions SET revoked_at = NOW() WHERE id = ? AND revoked_at IS NULL",
+                        (session_id,),
+                    )
+        except (BadSignature, SignatureExpired):
+            pass
     resp = make_response(jsonify({"ok": True}))
     resp.delete_cookie(COOKIE_NAME, path="/")
     return resp
@@ -311,14 +339,10 @@ def forgot_password():
     with db_session() as conn:
         user = conn.execute("SELECT id, email, is_guest FROM users WHERE email = ?", (email,)).fetchone()
         if not user or user["is_guest"]:
-            # Return generic message to prevent email enumeration
-            return jsonify(
-                {
-                    "ok": True,
-                    "email_sent": False,
-                    "message": "If an account exists for that email, reset instructions have been processed.",
-                }
-            )
+            return jsonify({
+                "ok": True,
+                "message": "If an account exists for that email, reset instructions have been processed.",
+            })
 
         raw_token = secrets.token_urlsafe(24)
         token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
@@ -371,7 +395,7 @@ def forgot_password():
             + ("Use the local verification token below to reset your password." if is_local else "Contact your administrator to configure SMTP.")
         ),
     }
-    if is_local:
+    if is_local and os.getenv("ALLOW_LOCAL_RESET_TOKEN", "").lower() == "true":
         payload["local_reset_token"] = raw_token
     return jsonify(payload)
 
@@ -408,7 +432,8 @@ def reset_password():
             "UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?",
             (generate_password_hash(new_password), now_iso, row["user_id"]),
         )
-        conn.execute("UPDATE password_resets SET used_at = ? WHERE id = ?", (now_iso, row["id"]))
+        conn.execute("UPDATE password_resets SET used_at = ? WHERE user_id = ? AND used_at IS NULL", (now_iso, row["user_id"]))
+        conn.execute("UPDATE auth_sessions SET revoked_at = NOW() WHERE user_id = ? AND revoked_at IS NULL", (row["user_id"],))
         create_notification(
             conn,
             row["user_id"],
@@ -499,6 +524,7 @@ def change_password():
             "UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?",
             (generate_password_hash(new_pw), utc_now_iso(), user["id"]),
         )
+        conn.execute("UPDATE auth_sessions SET revoked_at = NOW() WHERE user_id = ? AND revoked_at IS NULL", (user["id"],))
         create_notification(conn, user["id"], "info", "Password Updated", "Your password was changed successfully.")
 
     return jsonify({"ok": True, "message": "Password updated successfully."})
