@@ -282,6 +282,29 @@ html.has-reveal-js [data-reveal].is-revealed {
   opacity: 0.14;
 }
 
+/* Subtle paper grain: adds material texture without changing the intro choreography. */
+.rz-paper-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0.22;
+  background:
+    repeating-linear-gradient(0deg, rgba(92, 77, 52, 0.025) 0px, rgba(92, 77, 52, 0.025) 1px, transparent 1px, transparent 3px),
+    repeating-linear-gradient(90deg, rgba(92, 77, 52, 0.018) 0px, rgba(92, 77, 52, 0.018) 1px, transparent 1px, transparent 4px),
+    radial-gradient(ellipse at 18% 22%, rgba(128, 105, 72, 0.07), transparent 48%),
+    radial-gradient(ellipse at 82% 76%, rgba(128, 105, 72, 0.055), transparent 52%);
+  mix-blend-mode: multiply;
+}
+.rz-paper-card > * {
+  position: relative;
+  z-index: 1;
+}
+.rz-paper-card .rz-crease-layer {
+  z-index: 3;
+}
+
 .rz-paper-card {
   position: absolute;
   inset: 0;
