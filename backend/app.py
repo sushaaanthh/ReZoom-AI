@@ -231,6 +231,7 @@ def render_health_check():
 # ─────────────────────────────────────────────────────────────────────────────
 @app.route("/api/health", methods=["GET"])
 @app.route("/health", methods=["GET"])
+@rate_limit(max_requests=30, window_seconds=60, scope="health")
 def health_check():
     db_ok = False
     try:
@@ -268,6 +269,7 @@ def health_check():
 
 
 @app.route("/api/health/ai", methods=["GET"])
+@rate_limit(max_requests=5, window_seconds=60, scope="ai_health")
 def ai_health_check():
     force = request.args.get("live", "").lower() in ("1", "true")
     result = check_ai_health(force_live=force)
@@ -555,6 +557,7 @@ def parse_route():
     if not file_obj or not file_obj.filename:
         return jsonify({"error": "Choose a PDF file to upload.", "code": "NO_FILE"}), 400
 
+    safe_filename = os.path.basename((file_obj.filename or "upload.pdf").replace("\\", "/"))[:120]
     try:
         parsed_data = extract_and_structure(file_obj)
     except (PDFValidationError, AIServiceError) as exc:
@@ -564,7 +567,7 @@ def parse_route():
         raise
 
     with db_session() as conn:
-        log_activity(conn, user["id"], "pdf_parsed", metadata={"filename": file_obj.filename or "upload.pdf"})
+        log_activity(conn, user["id"], "pdf_parsed", metadata={"filename": safe_filename})
         if _should_notify(user, "ai_analysis_complete"):
             create_notification(
                 conn,
@@ -589,6 +592,8 @@ def optimize_route():
         return jsonify({"error": "Valid resume data is required.", "code": "VALIDATION_ERROR"}), 400
     job_desc = data.get("job_description") or ""
     resume_id = data.get("resume_id")
+    if not isinstance(job_desc, str):
+        return jsonify({"error": "Job description must be text.", "code": "VALIDATION_ERROR"}), 400
     if len(job_desc) > 20000:
         return jsonify({"error": "Job description is too long (20,000 characters max).", "code": "VALIDATION_ERROR"}), 400
     with db_session() as conn:
@@ -688,6 +693,8 @@ def analyze_route():
         return jsonify({"error": "resume_data is required.", "code": "VALIDATION_ERROR"}), 400
 
     job_desc = data.get("job_description") or ""
+    if not isinstance(job_desc, str):
+        return jsonify({"error": "Job description must be text.", "code": "VALIDATION_ERROR"}), 400
     job_title = (data.get("job_title") or "").strip()
     filename = data.get("filename") or "resume"
     resume_id = data.get("resume_id")
