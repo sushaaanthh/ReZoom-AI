@@ -50,7 +50,7 @@ ReZoom AI is an AI-assisted resume workspace for creating, improving, and tailor
 | Document generation | PDF/LaTeX and DOCX export services |
 | Deployment | Vercel (Flask application and frontend) |
 
-The Flask application is deployed on Vercel. It uses Supabase PostgreSQL through `DATABASE_URL`. The production connection should use the Supabase Session Pooler (session mode) URI with SSL enabled.
+The Flask application is deployed on Vercel. It uses Supabase PostgreSQL through `DATABASE_URL`. The production connection should use the Supabase Transaction Pooler URI (port 6543) with SSL enabled.
 
 ---
 
@@ -138,7 +138,7 @@ python -m pip install gunicorn
 gunicorn --bind 127.0.0.1:5000 app:app
 ```
 
-The backend initializes the required PostgreSQL tables and indexes in Supabase when the application starts. Set `DATABASE_URL` on the backend service to the Supabase Session Pooler connection string (session mode, port 5432); the direct database host is not suitable for the IPv4-only Render Free instance. Keep this secret on the backend only.
+The backend initializes the required PostgreSQL tables and indexes in Supabase when the application starts. Set `DATABASE_URL` in Vercel to the Supabase Transaction Pooler connection string (port 6543). Keep this secret on the backend only.
 
 ### 3. Start the frontend
 
@@ -162,21 +162,21 @@ The frontend API client uses the Vite development proxy/local backend configurat
 | --- | --- | --- |
 | `GROQ_API_KEY` | For AI features | API key used by the backend to call Groq. |
 | `GROQ_MODEL` | No | Chat model ID. Defaults to `openai/gpt-oss-120b`. |
-| `SECRET_KEY` | Recommended | Stable secret used to sign authentication tokens/session data. |
-| `CORS_ORIGINS` | No | Comma-separated allowed frontend origins; defaults to `*`. |
+| `SECRET_KEY` | Required in production | Stable random secret (at least 32 characters) used to sign authentication sessions. |
+| `CORS_ORIGINS` | No | Comma-separated exact allowed frontend origins; defaults to the production app origin on Vercel and localhost during development. Wildcards are ignored. |
 | `GROQ_TIMEOUT_SECONDS` | No | AI request timeout; defaults to 30 seconds. |
 | `MAX_UPLOAD_BYTES` | No | Maximum request/upload size; defaults to 5 MB. |
-| `TOKEN_TTL_SECONDS` | No | Authentication token lifetime; defaults to 7 days. |
+| `TOKEN_TTL_SECONDS` | No | Authentication session lifetime; defaults to 24 hours. |
 | `SMTP_HOST`, `SMTP_PORT` | For email | SMTP server settings for password-reset email delivery. |
 | `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | For email | SMTP credentials and sender address. |
 | `APP_PUBLIC_URL` | For email | Public application URL used to build password-reset links. |
-| `VITE_API_BASE` | Deployment-specific | Optional backend base URL embedded into the frontend build. |\n| `DATABASE_URL` | Required in production | Supabase PostgreSQL transaction-pooler connection used for application data and shared rate-limit counters. Keep it server-side. |
+| `VITE_API_BASE` | Deployment-specific | Optional backend base URL embedded into the frontend build. |\n| `DATABASE_URL` | Required in production | Supabase PostgreSQL transaction-pooler connection used for application data, revocable sessions, and shared rate-limit counters. Keep it server-side. |
 
 Never commit `.env` files, API keys, database passwords, or production secrets.
 
 ---
 
-## API overview
+## Frontend routes\n\n- `/` — public landing page\n- `/signin`, `/register`, `/forgot-password` — authentication screens\n- `/dashboard` — workspace entry\n- `/app/overview`, `/app/resumes`, `/app/builder`, `/app/optimizer`, `/app/matcher`, `/app/settings` — bookmarkable workspace sections\n\nLegacy `dashboard.html?auth=...` and `dashboard.html?tab=...` links remain supported.\n\n## API overview
 
 The Flask backend exposes JSON endpoints for:
 
@@ -201,9 +201,9 @@ The API rate limiter stores atomic fixed-window counters in the existing Supabas
 
 Production uses the existing server-side `DATABASE_URL` connection (Supabase transaction pooler). No additional rate-limit environment variables or API keys are required. Local development without `DATABASE_URL` uses an in-process fallback; if the configured database is unavailable, protected requests fail closed with HTTP `503` rather than silently weakening protection.
 
-The limiter applies IP and authenticated-user limits, account-identifier limits to selected authentication routes, and shared daily quotas across AI endpoints. A rejected request receives HTTP `429` and a `Retry-After` header.
+The limiter applies IP and authenticated-user limits, account-identifier limits to selected authentication routes, and shared daily AI quotas at both IP and account level so creating another account does not reset the network quota. Authentication uses HttpOnly cookies backed by revocable database sessions; password reset revokes existing sessions. A rejected request receives HTTP `429` and a `Retry-After` header.
 
-The dedicated `rate_limit_buckets` table is private to the backend database connection and has row-level security enabled. Expired counter rows are periodically cleaned up.
+The `rate_limit_buckets` and `auth_sessions` tables are private to the backend database connection and have row-level security enabled. Expired rate-limit counters, sessions, and reset records are opportunistically cleaned up. The application does not configure Supabase's plan-level backups: verify that automated backups/PITR are enabled for the project and periodically test a restore.
 ---
 
 ## Responsible use
