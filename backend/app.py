@@ -212,6 +212,7 @@ def handle_not_found(_err):
 @app.route("/register")
 @app.route("/forgot-password")
 @app.route("/dashboard")
+@app.route("/app")
 @app.route("/app/<tab>")
 def serve_workspace_route(tab=None):
     return send_from_directory(FRONTEND_DIR, "dashboard.html")
