@@ -48,9 +48,9 @@ ReZoom AI is an AI-assisted resume workspace for creating, improving, and tailor
 | AI | Groq API (configurable Groq chat model) |
 | PDF parsing | PyPDF2 |
 | Document generation | PDF/LaTeX and DOCX export services |
-| Deployment | Vercel (frontend), Render (backend) |
+| Deployment | Vercel (Flask application and frontend) |
 
-The backend uses Supabase PostgreSQL through `DATABASE_URL`. The production connection should use the Supabase Session Pooler (session mode) URI with SSL enabled.
+The Flask application is deployed on Vercel. It uses Supabase PostgreSQL through `DATABASE_URL`. The production connection should use the Supabase Session Pooler (session mode) URI with SSL enabled.
 
 ---
 
@@ -170,7 +170,7 @@ The frontend API client uses the Vite development proxy/local backend configurat
 | `SMTP_HOST`, `SMTP_PORT` | For email | SMTP server settings for password-reset email delivery. |
 | `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | For email | SMTP credentials and sender address. |
 | `APP_PUBLIC_URL` | For email | Public application URL used to build password-reset links. |
-| `VITE_API_BASE` | Deployment-specific | Backend base URL embedded into the frontend build. |
+| `VITE_API_BASE` | Deployment-specific | Optional backend base URL embedded into the frontend build. |\n| `UPSTASH_REDIS_REST_URL` | Recommended in production | Upstash Redis REST endpoint used for shared rate-limit counters. |\n| `UPSTASH_REDIS_REST_TOKEN` | Recommended in production | Upstash Redis REST token. Keep this server-side; never use a `VITE_` prefix. |\n| `RATE_LIMIT_REQUIRE_REDIS` | No | Set to `true` to fail closed with HTTP 503 if Upstash is missing or unavailable. Defaults to `false` for local-development compatibility. |
 
 Never commit `.env` files, API keys, database passwords, or production secrets.
 
@@ -193,15 +193,22 @@ For the exact request and response shapes, refer to the route handlers in `backe
 
 ## Deployment
 
-The production setup uses separate frontend and backend services:
+The current production application is deployed on Vercel with the Flask framework integration. Keep the Flask API and frontend on this existing Vercel deployment; a separate Render backend is not required for the current setup.
 
-1. Deploy the `frontend/` application to Vercel.
-2. Deploy the `backend/` service to Render using its Dockerfile.
-3. Configure the frontend API base URL to point to the backend.
-4. Add production environment variables in the hosting provider's environment settings.
-5. Verify `/api/health` and `/api/health/ai` after deployment.
+### Shared API rate limiting
 
-Do not put backend secrets in Vercel's public frontend variables or commit them to the repository.
+The API rate limiter uses Upstash Redis REST so counters can be shared across Vercel serverless instances. Configure these two server-side environment variables in the Vercel project:
+
+- `UPSTASH_REDIS_REST_URL`
+- `UPSTASH_REDIS_REST_TOKEN`
+
+Create a Redis database in Upstash, copy its REST URL and REST token, and add both values to the Vercel project's Environment Variables for Production (and Preview/Development if those environments need shared limits). Redeploy after adding them.
+
+Until both values are configured, the application uses a process-local fallback so existing API functionality continues to work. That fallback is not globally consistent across serverless instances. Set `RATE_LIMIT_REQUIRE_REDIS=true` after verifying the Upstash connection if you want the API to fail closed rather than run without shared protection.
+
+The limiter applies IP and authenticated-user limits, account-identifier limits to selected authentication routes, and a shared daily quota across AI endpoints. A rejected request receives HTTP `429` and a `Retry-After` header.
+
+Do not put backend secrets in public frontend variables or commit them to the repository. Verify `/api/health` and exercise the rate-limited routes after deployment.
 
 ---
 
