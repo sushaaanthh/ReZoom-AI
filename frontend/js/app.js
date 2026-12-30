@@ -52,7 +52,7 @@ const state = {
    ========================================================================== */
 document.addEventListener('DOMContentLoaded', async () => {
   window.addEventListener('popstate', () => {
-    const path = window.location.pathname.replace(/\\/+$/, '') || '/';
+  const path = window.location.pathname.replace(/\/+$/, '') || '/';
     if (!state.user) return;
     const tab = path.startsWith('/app/') ? path.slice('/app/'.length) : 'overview';
     if (NAV_ITEMS.some((item) => item.id === tab)) navigateTo(tab, { updateHistory: false });
@@ -67,7 +67,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   const params = new URLSearchParams(window.location.search);
-  const path = window.location.pathname.replace(/\\/+$/, '') || '/';
+  const path = window.location.pathname.replace(/\/+$/, '') || '/';
   const cleanAuth = path === '/signin' ? 'signin' : path === '/register' ? 'register' : path === '/forgot-password' ? 'forgot' : null;
   const resetToken = params.get('reset_token');
   if (resetToken) {
