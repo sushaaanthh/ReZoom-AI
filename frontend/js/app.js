@@ -51,6 +51,11 @@ const state = {
    INITIALIZATION & AUTHENTICATION
    ========================================================================== */
 document.addEventListener('DOMContentLoaded', async () => {
+  window.addEventListener('popstate', () => {
+    const path = window.location.pathname.replace(/\\/+$/, '') || '/';
+    const tab = path.startsWith('/app/') ? path.slice('/app/'.length) : 'overview';
+    if (NAV_ITEMS.some((item) => item.id === tab)) navigateTo(tab, { updateHistory: false });
+  });
   initTopChrome();
   bindAuthForms();
 
@@ -61,6 +66,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   const params = new URLSearchParams(window.location.search);
+  const path = window.location.pathname.replace(/\\/+$/, '') || '/';
+  const cleanAuth = path === '/signin' ? 'signin' : path === '/register' ? 'register' : path === '/forgot-password' ? 'forgot' : null;
   const resetToken = params.get('reset_token');
   if (resetToken) {
     showAuthGate('forgot');
@@ -72,7 +79,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const me = await api.me();
     await enterWorkspace(me.user);
   } catch {
-    const requestedAuth = params.get('auth') || 'signin';
+    const requestedAuth = cleanAuth || params.get('auth') || 'signin';
     showAuthGate(requestedAuth);
   }
 });
@@ -468,8 +475,12 @@ function getActiveResume() {
 /* ==========================================================================
    VIEW NAVIGATION
    ========================================================================== */
-async function navigateTo(viewId) {
+async function navigateTo(viewId, { updateHistory = true } = {}) {
   state.currentView = viewId;
+  if (updateHistory) {
+    const nextPath = viewId === 'overview' ? '/app/overview' : `/app/${encodeURIComponent(viewId)}`;
+    if (window.location.pathname !== nextPath) window.history.pushState({ viewId }, '', nextPath);
+  }
   const navMeta = NAV_ITEMS.find((i) => i.id === viewId);
   document.getElementById('topbar-view-title').textContent = navMeta ? navMeta.label : 'Workspace';
 
