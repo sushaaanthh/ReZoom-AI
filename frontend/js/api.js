@@ -7,6 +7,16 @@ const TOKEN_STORAGE_KEY = 'rezoom_auth_token';
 const API_OVERRIDE_KEY = 'rezoom_api_base';
 
 export function resolveApiBase() {
+  const { hostname, protocol } = window.location;
+  if (protocol === 'file:') return 'http://127.0.0.1:5000';
+
+  // Production frontend and API share the same Vercel deployment.
+  // Clear any legacy browser override that points to the retired Render API.
+  if (hostname.endsWith('vercel.app')) {
+    localStorage.removeItem(API_OVERRIDE_KEY);
+    return '';
+  }
+
   const override = localStorage.getItem(API_OVERRIDE_KEY);
   if (override) return override.replace(/\/$/, '');
 
@@ -18,13 +28,6 @@ export function resolveApiBase() {
     // non-Vite static execution
   }
 
-  const { hostname, protocol } = window.location;
-  if (protocol === 'file:') return 'http://127.0.0.1:5000';
-  if (hostname === 'localhost' || hostname === '127.0.0.1') return '';
-  // If frontend is hosted independently on a static host, point to deployed backend
-  if (hostname.includes('vercel.app') || hostname.includes('netlify.app') || hostname.includes('github.io')) {
-    return 'https://rezoom-backend.onrender.com';
-  }
   return '';
 }
 
