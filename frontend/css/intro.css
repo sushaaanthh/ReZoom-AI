@@ -618,26 +618,19 @@ html.has-reveal-js [data-reveal].is-revealed {
 .rz-paper-actor {
   transform-origin: 50% 55%;
   backface-visibility: hidden;
-  animation: rz-paper-flow-in 1.08s cubic-bezier(0.18, 0.72, 0.22, 1) both;
-  will-change: transform, opacity;
+  will-change: transform;
 }
 
-@keyframes rz-paper-flow-in {
-  0% {
-    opacity: 0;
-    transform: translate3d(0, 118px, -90px) rotateX(42deg) rotateY(-30deg) rotateZ(-13deg) scale(.68);
-  }
-  62% {
-    opacity: 1;
-    transform: translate3d(0, -10px, 0) rotateX(-5deg) rotateY(7deg) rotateZ(2deg) scale(1.025);
-  }
-  82% {
-    transform: translate3d(0, 3px, 0) rotateX(2deg) rotateY(-2deg) rotateZ(-.7deg) scale(.992);
-  }
-  100% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0) rotateX(0) rotateY(0) rotateZ(0) scale(1);
-  }
+/* One continuous entrance: scene 1 starts low and foreshortened; scene 2
+   is the single settled pose. No competing keyframe animation. */
+.rz-intro-overlay[data-scene="1"] .rz-paper-actor {
+  opacity: 0;
+  transform: translate3d(0, 112px, -86px) rotateX(38deg) rotateY(-25deg) rotateZ(-11deg) scale(.72);
+}
+.rz-intro-overlay[data-scene="2"] .rz-paper-actor {
+  opacity: 1;
+  transform: translate3d(0, -22px, 0) rotateX(-6deg) rotateY(16deg) rotateZ(4deg) scale(1.03);
+  transition: transform 1.42s cubic-bezier(.18,.72,.18,1), opacity .42s ease-out;
 }
 
 /* Subtle edge thickness, curled corner and directional contact shadow. */
@@ -687,6 +680,52 @@ html.has-reveal-js [data-reveal].is-revealed {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .rz-paper-actor { animation: none; }
   .rz-intro-overlay, .rz-intro-overlay * { transition-duration: .01ms !important; }
+}
+
+
+/* Fine paper fibres + true fractal grain. A tiny SVG turbulence tile gives
+   non-repeating-looking analogue noise without a WebGL dependency. */
+.rz-paper-card {
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse at 16% 8%, rgba(255,255,255,.98) 0%, rgba(255,255,255,.50) 22%, transparent 49%),
+    radial-gradient(ellipse at 91% 96%, rgba(126,111,83,.19) 0%, transparent 43%),
+    linear-gradient(118deg, #fffefa 0%, #f8f5ec 35%, #f0ede3 74%, #e6e0d3 100%) !important;
+}
+.rz-paper-card::before {
+  z-index: 5;
+  opacity: .58;
+  background:
+    linear-gradient(128deg, rgba(255,255,255,.72) 0%, transparent 25% 66%, rgba(111,96,70,.12) 100%),
+    radial-gradient(ellipse at 8% 5%, rgba(255,255,255,.78), transparent 35%),
+    linear-gradient(90deg, transparent 0 97.8%, rgba(117,103,78,.16) 98.2%, rgba(255,255,255,.58) 99.2%, transparent 100%),
+    linear-gradient(180deg, rgba(255,255,255,.48), transparent 12% 88%, rgba(121,107,82,.12));
+  mix-blend-mode: multiply;
+}
+.rz-paper-card::after {
+  z-index: 6;
+  opacity: .22;
+  background-image:
+    url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='grain'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.88' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23grain)' opacity='.38'/%3E%3C/svg%3E"),
+    repeating-linear-gradient(7deg, rgba(128,115,91,.025) 0 1px, transparent 1px 4px),
+    radial-gradient(rgba(105,91,65,.18) .3px, transparent .7px);
+  background-size: 180px 180px, 100% 9px, 4px 4px;
+  background-position: 0 0, 0 0, 1px 2px;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+
+/* Fine fibre catchlights and subtle paper edge thickness. */
+.rz-paper-card {
+  outline: 1px solid rgba(255,255,255,.35);
+  box-shadow:
+    0 1px 0 rgba(255,255,255,.98) inset,
+    1px 0 0 rgba(255,255,255,.82) inset,
+    -1px 0 0 rgba(116,101,76,.18) inset,
+    0 -3px 7px rgba(100,87,64,.10) inset,
+    1px 2px 0 rgba(220,214,201,.82),
+    3px 4px 0 rgba(174,166,148,.45),
+    7px 12px 18px rgba(0,0,0,.24),
+    0 28px 64px rgba(0,0,0,.55) !important;
 }
