@@ -208,6 +208,7 @@ def ai_health_check():
 # ─────────────────────────────────────────────────────────────────────────────
 @app.route("/api/resumes", methods=["GET"])
 @require_auth
+@rate_limit(max_requests=60, window_seconds=60, scope="api_general")
 def list_resumes():
     user = g.current_user
     status_filter = (request.args.get("status") or "all").lower()
@@ -237,6 +238,7 @@ def list_resumes():
 
 @app.route("/api/resumes", methods=["POST"])
 @require_auth
+@rate_limit(max_requests=60, window_seconds=60, scope="api_general")
 def create_resume():
     user = g.current_user
     payload = request.get_json(silent=True) or {}
@@ -268,6 +270,7 @@ def create_resume():
 
 @app.route("/api/resumes/<resume_id>", methods=["GET"])
 @require_auth
+@rate_limit(max_requests=60, window_seconds=60, scope="api_general")
 def get_resume(resume_id: str):
     user = g.current_user
     with db_session() as conn:
@@ -282,6 +285,7 @@ def get_resume(resume_id: str):
 
 @app.route("/api/resumes/<resume_id>", methods=["PUT"])
 @require_auth
+@rate_limit(max_requests=60, window_seconds=60, scope="api_general")
 def update_resume(resume_id: str):
     user = g.current_user
     payload = request.get_json(silent=True) or {}
@@ -334,6 +338,7 @@ def update_resume(resume_id: str):
 
 @app.route("/api/resumes/<resume_id>", methods=["DELETE"])
 @require_auth
+@rate_limit(max_requests=60, window_seconds=60, scope="api_general")
 def delete_resume(resume_id: str):
     user = g.current_user
     with db_session() as conn:
@@ -345,6 +350,7 @@ def delete_resume(resume_id: str):
 
 @app.route("/api/resumes/<resume_id>/duplicate", methods=["POST"])
 @require_auth
+@rate_limit(max_requests=60, window_seconds=60, scope="api_general")
 def duplicate_resume(resume_id: str):
     user = g.current_user
     with db_session() as conn:
@@ -375,6 +381,7 @@ def duplicate_resume(resume_id: str):
 
 @app.route("/api/resumes/<resume_id>/versions", methods=["GET"])
 @require_auth
+@rate_limit(max_requests=60, window_seconds=60, scope="api_general")
 def list_versions(resume_id: str):
     user = g.current_user
     with db_session() as conn:
@@ -408,6 +415,7 @@ def list_versions(resume_id: str):
 
 @app.route("/api/resumes/<resume_id>/versions", methods=["POST"])
 @require_auth
+@rate_limit(max_requests=60, window_seconds=60, scope="api_general")
 def create_version(resume_id: str):
     user = g.current_user
     payload = request.get_json(silent=True) or {}
@@ -425,6 +433,7 @@ def create_version(resume_id: str):
 
 @app.route("/api/resumes/<resume_id>/versions/<version_id>/restore", methods=["POST"])
 @require_auth
+@rate_limit(max_requests=60, window_seconds=60, scope="api_general")
 def restore_version(resume_id: str, version_id: str):
     user = g.current_user
     with db_session() as conn:
@@ -735,6 +744,7 @@ def export_docx_route():
 # ─────────────────────────────────────────────────────────────────────────────
 @app.route("/api/analyses", methods=["GET"])
 @require_auth
+@rate_limit(max_requests=60, window_seconds=60, scope="api_general")
 def list_analyses():
     user = g.current_user
     with db_session() as conn:
@@ -775,6 +785,7 @@ def list_analyses():
 
 @app.route("/api/analyses/<analysis_id>", methods=["DELETE"])
 @require_auth
+@rate_limit(max_requests=60, window_seconds=60, scope="api_general")
 def delete_analysis(analysis_id: str):
     user = g.current_user
     with db_session() as conn:
@@ -786,6 +797,7 @@ def delete_analysis(analysis_id: str):
 
 @app.route("/api/platform-insights", methods=["GET"])
 @require_auth
+@rate_limit(max_requests=60, window_seconds=60, scope="api_general")
 def get_platform_insights():
     """
     Aggregated, anonymised platform-level insights computed ONLY from users who
@@ -909,6 +921,7 @@ def get_platform_insights():
 
 @app.route("/api/analytics", methods=["GET"])
 @require_auth
+@rate_limit(max_requests=60, window_seconds=60, scope="api_general")
 def get_analytics():
     """Personal analysis summary & activity feed for the authenticated user's Overview."""
     user = g.current_user
@@ -984,6 +997,7 @@ def get_analytics():
 
 @app.route("/api/notifications", methods=["GET"])
 @require_auth
+@rate_limit(max_requests=60, window_seconds=60, scope="api_general")
 def list_notifications():
     user = g.current_user
     with db_session() as conn:
@@ -998,6 +1012,7 @@ def list_notifications():
 
 @app.route("/api/notifications/read-all", methods=["POST"])
 @require_auth
+@rate_limit(max_requests=60, window_seconds=60, scope="api_general")
 def mark_all_notifications_read():
     user = g.current_user
     with db_session() as conn:
@@ -1010,6 +1025,7 @@ def mark_all_notifications_read():
 
 @app.route("/api/notifications/<notif_id>/read", methods=["POST"])
 @require_auth
+@rate_limit(max_requests=60, window_seconds=60, scope="api_general")
 def mark_notification_read(notif_id: str):
     user = g.current_user
     with db_session() as conn:
