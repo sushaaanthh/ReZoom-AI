@@ -5,6 +5,7 @@ ReZoom AI — Flask Application & API Server
 from collections import Counter
 from io import BytesIO
 import json
+import threading
 import logging
 import os
 import tempfile
@@ -55,7 +56,26 @@ CORS(
     allow_headers=["Content-Type", "Authorization"],
 )
 
-init_db()
+_db_initialized = False
+_db_init_lock = threading.Lock()
+
+@app.before_request
+def initialize_database_on_first_api_request():
+    global _db_initialized
+    if not (request.path.startswith("/api/") or request.path == "/healthz"):
+        return None
+    if not os.getenv("DATABASE_URL", "").strip() or _db_initialized:
+        return None
+    with _db_init_lock:
+        if not _db_initialized:
+            try:
+                init_db()
+                _db_initialized = True
+            except Exception as exc:
+                logger.error("Database initialization failed: %s", type(exc).__name__)
+                return jsonify({"status": "degraded", "error": "Database is not reachable. Check DATABASE_URL in Vercel environment variables."}), 503
+    return None
+
 app.register_blueprint(auth_bp)
 
 
