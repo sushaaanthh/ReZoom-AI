@@ -190,8 +190,17 @@ export function initOpeningIntro() {
         landingWord.style.transform = 'none';
         landingWord.style.filter = 'none';
         landingWord.style.transition = 'none';
+        // Brief overlap: the real heading takes over while the travelling
+        // wordmark dissolves, avoiding a one-frame pop at the handoff.
+        morphClone.animate([{ opacity: 1 }, { opacity: 0 }], {
+          duration: 260,
+          easing: 'ease-out',
+          fill: 'forwards',
+        });
+        setTimeout(() => morphClone.remove(), 280);
+      } else {
+        morphClone?.remove();
       }
-      morphClone?.remove();
       overlay.remove();
     }, fastSkip ? 260 : morphDuration + 180);
   };
@@ -201,13 +210,6 @@ export function initOpeningIntro() {
   };
   document.addEventListener('keydown', onEsc);
   overlay.querySelector('#rz-intro-skip-btn').addEventListener('click', () => runWhiteBridgeAndReveal(true));
-
-  // Release the entrance keyframes before the first scene change so the
-  // paper can continue responding to the scene choreography.
-  schedule(1120, () => {
-    const paperActor = overlay.querySelector('.rz-paper-actor');
-    if (paperActor) paperActor.style.animation = 'none';
-  });
 
   // Stage 1: Existing 5-scene timeline preserved
   schedule(1200, () => {
