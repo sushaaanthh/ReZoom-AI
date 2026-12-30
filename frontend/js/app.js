@@ -14,7 +14,7 @@ import {
   runStagedTask,
   showToast,
 } from './interactions.js';
-import { RESUME_TEMPLATES, renderTemplateThumbnail } from './templates.js';
+import { RESUME_TEMPLATES } from './templates.js';
 
 const NAV_ITEMS = [
   { id: 'overview', label: 'Overview', icon: ICONS.overview },
@@ -22,7 +22,6 @@ const NAV_ITEMS = [
   { id: 'builder', label: 'Resume Builder', icon: ICONS.builder },
   { id: 'optimizer', label: 'AI Optimizer', icon: ICONS.optimizer },
   { id: 'matcher', label: 'JD Matcher', icon: ICONS.matcher },
-  { id: 'templates', label: 'Resume Templates', icon: ICONS.templates },
   { id: 'settings', label: 'Settings', icon: ICONS.settings },
 ];
 
@@ -190,7 +189,6 @@ async function enterWorkspace(user) {
   renderSidebarNav();
   await refreshResumes();
   await refreshNotifications();
-  refreshHealthStatus();
 
   const params = new URLSearchParams(window.location.search);
   const rawTab = (params.get('tab') || 'overview').toLowerCase();
@@ -297,7 +295,6 @@ function initTopChrome() {
     refreshNotifications();
   });
 
-  document.getElementById('health-status-pill').addEventListener('click', () => navigateTo('settings'));
 
   const searchInp = document.getElementById('global-search-input');
   searchInp.addEventListener('input', (e) => {
@@ -309,35 +306,6 @@ function initTopChrome() {
     }
   });
 
-  document.getElementById('btn-shortcuts-help').addEventListener('click', openShortcutsModal);
-
-  document.addEventListener('keydown', (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-      e.preventDefault();
-      searchInp.focus();
-    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && state.currentView === 'builder') {
-      e.preventDefault();
-      state.builderCtrl?.persistNow({ snapshotLabel: 'Manual save' });
-      showToast('Resume saved.');
-    } else if (e.key === '?' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
-      openShortcutsModal();
-    }
-  });
-}
-
-function openShortcutsModal() {
-  openModal({
-    title: 'Keyboard Shortcuts',
-    bodyHtml: `
-      <div class="flex" style="flex-direction:column;gap:10px;">
-        <div class="flex justify-between text-sm"><span>Quick Search Resumes</span><span class="badge">Ctrl + K</span></div>
-        <div class="flex justify-between text-sm"><span>Save Resume Checkpoint (Builder)</span><span class="badge">Ctrl + S</span></div>
-        <div class="flex justify-between text-sm"><span>Close Active Modal</span><span class="badge">Esc</span></div>
-        <div class="flex justify-between text-sm"><span>Open Shortcuts Guide</span><span class="badge">?</span></div>
-      </div>
-    `,
-    confirmLabel: 'Done',
-    showCancel: false,
   });
 }
 
@@ -370,7 +338,7 @@ function renderSidebarNav() {
       { id: 'builder', label: 'Builder', icon: ICONS.builder },
       { id: 'matcher', label: 'JD Matcher', icon: ICONS.matcher },
     ];
-    const moreIds = new Set(['optimizer', 'templates', 'settings']);
+    const moreIds = new Set(['optimizer', 'settings']);
     mobNav.innerHTML = `
       ${primaryMob
         .map(
@@ -395,8 +363,7 @@ function renderSidebarNav() {
   if (moreMenu && moreBackdrop) {
     moreMenu.innerHTML = `
       <button type="button" class="btn btn-outline w-full" style="justify-content:flex-start;" data-more-nav="optimizer">${ICONS.optimizer} <span>AI Optimizer</span></button>
-      <button type="button" class="btn btn-outline w-full" style="justify-content:flex-start;" data-more-nav="templates">${ICONS.templates} <span>Resume Templates</span></button>
-      <button type="button" class="btn btn-outline w-full" style="justify-content:flex-start;" data-more-nav="settings">${ICONS.settings} <span>Settings &amp; Diagnostics</span></button>
+            <button type="button" class="btn btn-outline w-full" style="justify-content:flex-start;" data-more-nav="settings">${ICONS.settings} <span>Settings</span></button>
       <button type="button" class="btn btn-danger-outline w-full mt-2" id="mob-more-signout">Sign Out</button>
     `;
     moreMenu.querySelectorAll('[data-more-nav]').forEach((btn) => {
@@ -425,7 +392,7 @@ async function refreshHealthStatus() {
   try {
     const [h, ai] = await Promise.all([api.health(), api.aiHealth().catch((e) => e.details || { available: false })]);
     if (h.status === 'healthy' && ai.available) {
-      label.textContent = `AI Ready · ${h.ai_model}`;
+      label.textContent = 'AI Ready';
       dot.style.background = '#FF5A1F';
     } else if (h.status === 'healthy') {
       label.textContent = 'Server Ready · AI Check';
@@ -558,9 +525,6 @@ async function navigateTo(viewId) {
       });
       break;
     }
-    case 'templates':
-      renderTemplatesGalleryView();
-      break;
     case 'settings':
       await renderSettingsView();
       break;
@@ -586,153 +550,47 @@ async function renderOverviewView() {
   }
 
   const recentAnalyses = feed.recent_analyses || [];
-  const recs = feed.recent_recommendations || [];
-  const recentActivity = feed.recent_activity || [];
   const firstName = (state.user?.name || 'there').split(' ')[0];
-
   root.innerHTML = `
     <div class="panel ambient-zone mb-6" style="padding:28px;">
       <div class="flex items-center justify-between gap-4" style="flex-wrap:wrap;">
         <div>
           <span class="eyebrow"><span class="eyebrow-dot"></span> CAREER STUDIO HOME</span>
           <h2 class="font-display mt-2" style="font-size:2.6rem;">Welcome back, ${escapeHtml(firstName)}</h2>
-          <p class="text-sm text-secondary mt-2" style="max-width:620px;">
-            Upload a resume → Add a job description → Understand your compatibility → Improve your chances.
-          </p>
+          <p class="text-sm text-secondary mt-2" style="max-width:620px;">Upload a resume → Add a job description → Understand your compatibility → Improve your chances.</p>
         </div>
         <div class="flex gap-2" style="flex-wrap:wrap;">
           <button type="button" class="btn btn-primary magnetic" id="ov-open-matcher">Open JD Matcher</button>
-          <label class="btn btn-outline" style="cursor:pointer;">
-            Upload Resume (PDF)
-            <input type="file" id="ov-upload-pdf" accept=".pdf" class="sr-only">
-          </label>
+          <label class="btn btn-outline" style="cursor:pointer;">Upload Resume (PDF)<input type="file" id="ov-upload-pdf" accept=".pdf" class="sr-only"></label>
         </div>
       </div>
       <div id="ov-stage-host"></div>
     </div>
-
-    ${
-      recentAnalyses.length === 0
-        ? `
-      <div class="panel-subtle" style="padding:44px 28px;text-align:center;">
-        <span class="badge badge-accent mb-3">Ready to Begin</span>
-        <h3 class="font-display" style="font-size:2rem;">Run Your First Resume Analysis</h3>
-        <p class="text-sm text-secondary mt-2" style="max-width:520px;margin:8px auto 20px;">
-          You haven't analysed a resume yet. Upload a PDF above or open JD Matcher to evaluate your ATS structure, job description match percentage, and missing skills.
-        </p>
-        <div class="flex gap-2" style="justify-content:center;flex-wrap:wrap;">
-          <button type="button" class="btn btn-primary magnetic" id="ov-empty-start">Start First Analysis</button>
-          <button type="button" class="btn btn-outline" id="ov-empty-builder">Draft in Resume Builder</button>
-        </div>
-      </div>
-    `
-        : `
-      <div class="grid-2 mb-4">
-        <div class="panel" style="padding:20px;">
-          <div class="flex items-center justify-between mb-3">
-            <h3 class="font-display" style="font-size:1.5rem;">Recent ATS &amp; Job Match Scores</h3>
-            <button type="button" class="btn btn-ghost btn-sm" id="ov-view-matcher-all">Open JD Matcher</button>
+    <div class="panel" style="padding:20px;">
+      <h3 class="font-display mb-3" style="font-size:1.5rem;">Recent Individual Analyses</h3>
+      ${recentAnalyses.length ? `<div style="display:flex;flex-direction:column;gap:8px;">${recentAnalyses.slice(0,6).map((a) => `
+        <div class="entry-card flex justify-between items-center gap-2" style="margin-bottom:0;flex-wrap:wrap;">
+          <div style="min-width:0;flex:1 1 180px;">
+            <strong class="text-sm" style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(a.job_title || a.resume_label)}</strong>
+            <span class="text-xs text-muted">${escapeHtml(a.resume_label)} · ${new Date(a.created_at).toLocaleDateString()}</span>
           </div>
-          <div class="grid-2 mb-3">
-            <div class="panel-subtle" style="padding:14px;">
-              <div class="text-xs text-muted">LATEST ATS SCORE</div>
-              <div class="font-display tabular" style="font-size:2.2rem;">${recentAnalyses[0].ats_score}%</div>
-              <div class="text-xs text-muted">${escapeHtml(recentAnalyses[0].resume_label)}</div>
-            </div>
-            <div class="panel-subtle" style="padding:14px;">
-              <div class="text-xs text-muted">LATEST JD MATCH</div>
-              <div class="font-display tabular text-accent" style="font-size:2.2rem;">${recentAnalyses[0].jd_match_score != null ? `${recentAnalyses[0].jd_match_score}%` : '—'}</div>
-              <div class="text-xs text-muted">${escapeHtml(recentAnalyses[0].job_title)}</div>
-            </div>
+          <div class="flex items-center gap-2" style="flex-wrap:wrap;">
+            <span class="badge tabular">ATS ${a.ats_score}%</span>
+            ${a.jd_match_score != null ? `<span class="badge badge-accent tabular">${a.jd_match_score}%</span>` : ''}
+            <button type="button" class="btn btn-outline btn-sm" data-open-analysis-id="${a.id}">Inspect</button>
           </div>
-          ${
-            recentAnalyses.length >= 2
-              ? renderSparklineSVG(
-                  [...recentAnalyses]
-                    .reverse()
-                    .map((a) => ({ score: a.jd_match_score ?? a.ats_score, label: a.job_title }))
-                )
-              : '<p class="text-xs text-muted">Run one more analysis to display your score progression line.</p>'
-          }
-        </div>
-
-        <div class="panel" style="padding:20px;">
-          <h3 class="font-display mb-3" style="font-size:1.5rem;">Recent Individual Analyses</h3>
-          <div style="display:flex;flex-direction:column;gap:8px;">
-            ${recentAnalyses
-              .slice(0, 4)
-              .map(
-                (a) => `
-              <div class="entry-card flex justify-between items-center gap-2" style="margin-bottom:0;flex-wrap:wrap;">
-                <div style="min-width:0;flex:1 1 180px;">
-                  <strong class="text-sm" style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(a.job_title)}</strong>
-                  <span class="text-xs text-muted">${escapeHtml(a.resume_label)} · ${new Date(a.created_at).toLocaleDateString()}</span>
-                </div>
-                <div class="flex items-center gap-2" style="flex-wrap:wrap;">
-                  <span class="badge tabular">ATS ${a.ats_score}%</span>
-                  ${a.jd_match_score != null ? `<span class="badge badge-accent tabular">${a.jd_match_score}%</span>` : ''}
-                  <button type="button" class="btn btn-outline btn-sm" data-open-analysis-id="${a.id}">Inspect</button>
-                </div>
-              </div>
-            `
-              )
-              .join('')}
-          </div>
-        </div>
-      </div>
-
-      <div class="grid-2">
-        <div class="panel" style="padding:20px;">
-          <h3 class="font-display mb-3" style="font-size:1.5rem;">Latest Recommendations</h3>
-          ${
-            recs.length
-              ? `<ul style="padding-left:18px;display:flex;flex-direction:column;gap:8px;" class="text-sm text-secondary">${recs
-                  .map((r) => `<li>${escapeHtml(r)}</li>`)
-                  .join('')}</ul>`
-              : '<p class="text-sm text-muted">No recommendations recorded from your latest scan.</p>'
-          }
-        </div>
-
-        <div class="panel" style="padding:20px;">
-          <h3 class="font-display mb-3" style="font-size:1.5rem;">Recent Analysis Activity</h3>
-          ${
-            recentActivity.length
-              ? `<div style="display:flex;flex-direction:column;gap:8px;">${recentActivity
-                  .slice(0, 5)
-                  .map(
-                    (ev) => `
-                    <div class="flex justify-between items-center text-xs" style="padding:6px 0;border-bottom:1px solid var(--border);">
-                      <span><strong>${escapeHtml(ev.event_type.replace(/_/g, ' '))}</strong>${ev.metadata?.role_focus ? ` · ${escapeHtml(ev.metadata.role_focus)}` : ''}${ev.score != null ? ` (${ev.score}%)` : ''}</span>
-                      <span class="text-muted">${new Date(ev.created_at).toLocaleDateString()}</span>
-                    </div>
-                  `
-                  )
-                  .join('')}</div>`
-              : '<p class="text-sm text-muted">No analysis activity yet.</p>'
-          }
-        </div>
-      </div>
-    `
-    }
+        </div>`).join('')}</div>` : '<p class="text-sm text-muted">Your completed resume analyses will appear here.</p>'}
+    </div>
   `;
 
   root.querySelector('#ov-open-matcher')?.addEventListener('click', () => navigateTo('matcher'));
-  root.querySelector('#ov-view-matcher-all')?.addEventListener('click', () => navigateTo('matcher'));
-  root.querySelector('#ov-empty-start')?.addEventListener('click', () => navigateTo('matcher'));
-  root.querySelector('#ov-empty-builder')?.addEventListener('click', () => navigateTo('builder'));
-
-  root.querySelectorAll('[data-open-analysis-id]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      state.pendingAnalysisId = btn.dataset.openAnalysisId;
-      navigateTo('matcher');
-    });
-  });
-
+  root.querySelectorAll('[data-open-analysis-id]').forEach((btn) => btn.addEventListener('click', () => {
+    state.pendingAnalysisId = btn.dataset.openAnalysisId;
+    navigateTo('matcher');
+  }));
   root.querySelector('#ov-upload-pdf')?.addEventListener('change', (e) => {
     const file = e.target.files?.[0];
-    if (file) {
-      importPdfToMatcher(file, root.querySelector('#ov-stage-host')).catch(() => {});
-    }
+    if (file) importPdfToMatcher(file, root.querySelector('#ov-stage-host')).catch(() => {});
   });
 }
 
@@ -1137,33 +995,20 @@ async function renderSettingsView() {
       <div class="panel" style="padding:22px;">
         <h3 class="font-display mb-3" style="font-size:1.5rem;">Workspace, Privacy &amp; Notifications</h3>
         <div class="flex" style="flex-direction:column;gap:12px;">
-          <div class="field">
-            <label>Default Resume Template</label>
-            <select id="pref-tpl" class="select">
-              ${RESUME_TEMPLATES.map((t) => `<option value="${t.id}" ${prefs.default_template === t.id ? 'selected' : ''}>${t.name}</option>`).join('')}
-            </select>
-          </div>
-          <div class="field">
+    <div class="field">
             <label>Studio Appearance</label>
             <select id="pref-theme" class="select">
-              <option value="light" ${prefs.theme !== 'dark' ? 'selected' : ''}>Light Career Studio (#FFFFFF)</option>
-              <option value="dark" ${prefs.theme === 'dark' ? 'selected' : ''}>Dark Precision (#0A0A0A)</option>
+              <option value="light" ${prefs.theme !== 'dark' ? 'selected' : ''}>Light Career Studio</option>
+              <option value="dark" ${prefs.theme === 'dark' ? 'selected' : ''}>Dark Precision</option>
             </select>
           </div>
           <label class="flex items-center gap-2 text-sm"><input type="checkbox" id="pref-reduced-motion" ${prefs.reduced_motion ? 'checked' : ''}> Reduce interface motion</label>
-          <label class="flex items-center gap-2 text-sm">
-            <input type="checkbox" id="pref-share-anon" ${prefs.share_anonymized_analytics ? 'checked' : ''}>
-            <span>Share anonymised compatibility metrics for Platform Insights (opt-in, no PII)</span>
-          </label>
           <hr style="border:none;border-top:1px solid var(--border);">
           <label class="flex items-center gap-2 text-sm"><input type="checkbox" id="np-gen" ${np.resume_generated !== false ? 'checked' : ''}> Notify when PDF / DOCX export completes</label>
           <label class="flex items-center gap-2 text-sm"><input type="checkbox" id="np-ai" ${np.ai_analysis_complete !== false ? 'checked' : ''}> Notify when AI analysis or optimization finishes</label>
           <label class="flex items-center gap-2 text-sm"><input type="checkbox" id="np-fail" ${np.operation_failures !== false ? 'checked' : ''}> Notify on operation failures</label>
           <button type="button" id="btn-save-prefs" class="btn btn-primary btn-sm" style="align-self:flex-start;">Save Preferences</button>
         </div>
-
-        <h3 class="font-display mt-6 mb-2" style="font-size:1.5rem;">Service &amp; AI Status</h3>
-        <div id="set-diagnostics" class="panel-subtle" style="padding:12px;">Checking service and AI availability...</div>
 
         <h3 class="font-display mt-6 mb-2" style="font-size:1.5rem;">Privacy &amp; Data Control</h3>
         <div class="flex gap-2" style="flex-wrap:wrap;">
@@ -1225,10 +1070,8 @@ async function renderSettingsView() {
     try {
       const res = await api.updatePreferences({
         preferences: {
-          default_template: root.querySelector('#pref-tpl').value,
           theme: root.querySelector('#pref-theme').value,
           reduced_motion: root.querySelector('#pref-reduced-motion').checked,
-          share_anonymized_analytics: root.querySelector('#pref-share-anon').checked,
         },
         notification_preferences: {
           resume_generated: root.querySelector('#np-gen').checked,
@@ -1243,19 +1086,6 @@ async function renderSettingsView() {
       showToast(err.message, 'error');
     }
   });
-
-  try {
-    const [h, ai] = await Promise.all([api.health(), api.aiHealth(true).catch((e) => e.details || { available: false, message: e.message })]);
-    root.querySelector('#set-diagnostics').innerHTML = `
-      <div class="text-xs flex" style="flex-direction:column;gap:4px;">
-        <div><strong>Service:</strong> ${escapeHtml(h.status)} · Storage ${h.checks.database ? 'OK' : 'ERR'} · PDF Engine ${h.checks.pdflatex ? 'Ready' : 'Standard'}</div>
-        <div><strong>AI Service:</strong> ${escapeHtml(ai.status || 'unknown')} · Model <code>${escapeHtml(ai.model || h.ai_model)}</code>${ai.latency_ms ? ` (${ai.latency_ms}ms)` : ''}</div>
-        <div class="text-muted">${escapeHtml(ai.message || '')}</div>
-      </div>
-    `;
-  } catch (err) {
-    root.querySelector('#set-diagnostics').innerHTML = `<span class="text-xs text-accent">${escapeHtml(err.message)}</span>`;
-  }
 
   root.querySelector('#btn-export-account').addEventListener('click', async () => {
     const dump = await api.exportAccountData();
