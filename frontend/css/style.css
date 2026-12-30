@@ -2113,3 +2113,170 @@ body.reduced-motion *, body.reduced-motion *::before, body.reduced-motion *::aft
     background: rgba(10,10,10,.94);
   }
 }
+
+
+/* ==========================================================================
+   FINAL MOBILE LAYOUT PASS — landing + workspace only
+   All rules are scoped to touch/mobile widths; desktop layout remains intact.
+   ========================================================================== */
+@media (max-width: 820px) {
+  /* Landing hero: product name first, proposition second. */
+  .hero-title {
+    max-width: none;
+    font-size: clamp(3.15rem, 14vw, 4.35rem);
+    line-height: .88;
+    letter-spacing: -.035em;
+    overflow-wrap: normal;
+  }
+  .hero-headline-main {
+    color: var(--ink);
+    white-space: nowrap;
+  }
+  .hero-headline-accent {
+    display: inline-block;
+    margin-top: .12em;
+    font-size: .72em;
+    line-height: .94;
+    letter-spacing: -.018em;
+  }
+
+  /* Keep both primary actions on one row with equal visual weight. */
+  .hero-cta-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1.12fr) minmax(0, .88fr);
+    gap: 9px;
+    align-items: stretch;
+    margin-bottom: 26px;
+  }
+  .hero-cta-row > span {
+    display: flex !important;
+    min-width: 0;
+    width: 100%;
+  }
+  .hero-cta-row .btn {
+    width: 100%;
+    min-width: 0;
+    min-height: 50px;
+    padding: 10px 9px;
+    white-space: normal;
+    line-height: 1.15;
+    font-size: .84rem;
+  }
+  .hero-cta-primary .btn svg { display: none; }
+
+  /* Compact proof points into a tidy two-column app-style grid. */
+  .credibility-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 10px;
+    padding-top: 17px;
+  }
+  .cred-item { font-size: .75rem; }
+
+  /* Landing content: consistent card rhythm and less excessive vertical travel. */
+  .section-block { padding-block: 46px; }
+  .section-header { gap: 10px; margin-bottom: 22px; }
+  .section-title { max-width: 15ch; }
+  .swiss-card {
+    padding: 19px;
+    border-radius: 12px;
+  }
+  .swiss-card h3 { font-size: 1.12rem; line-height: 1.28; }
+  .swiss-card p { font-size: .91rem; line-height: 1.55; }
+
+  /* Resume template cards: larger readable preview, tighter card body. */
+  .template-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .template-thumb {
+    height: clamp(148px, 42vw, 184px);
+    padding: 12px;
+  }
+  .template-card-body {
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+    padding: 13px 15px;
+    gap: 10px;
+  }
+  .template-card-body .btn {
+    width: auto;
+    min-width: 104px;
+    min-height: 42px;
+  }
+
+  /* Final CTA: paired actions rather than a tall vertical stack. */
+  .section-block > .container > .flex.items-center.justify-between > .flex.gap-3 {
+    display: grid;
+    grid-template-columns: 1.1fr .9fr;
+    width: 100%;
+    gap: 9px;
+  }
+  .section-block > .container > .flex.items-center.justify-between > .flex.gap-3 .btn {
+    min-width: 0;
+    padding-inline: 10px;
+    white-space: normal;
+  }
+
+  /* Footer: brand spans the top; Product / Explore / Legal use a two-column grid. */
+  .site-footer { padding: 38px 0 24px; }
+  .footer-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 26px 18px;
+    padding-bottom: 28px;
+  }
+  .footer-grid > :first-child { grid-column: 1 / -1; }
+  .footer-grid > :first-child p { max-width: 32ch !important; }
+  .footer-col h4 { margin-bottom: 10px; font-size: .72rem; }
+  .footer-col ul { gap: 9px; }
+  .footer-col a, .footer-col button {
+    display: inline-block;
+    font-size: .8rem;
+    line-height: 1.35;
+    min-height: 28px;
+  }
+  .footer-bottom { padding-top: 18px; font-size: .74rem; }
+
+  /* Workspace: stable app shell, prevent controls from escaping narrow screens. */
+  .ws-content { padding-bottom: calc(108px + env(safe-area-inset-bottom)); }
+  .ws-content .panel,
+  .ws-content .panel-subtle,
+  .ws-content .entry-card,
+  .ws-content .editor-section,
+  .ws-content .builder-toolbar { min-width: 0; }
+  .ws-content .flex.gap-2,
+  .ws-content .flex.gap-3,
+  .ws-content .flex.gap-4 { flex-wrap: wrap; }
+  .ws-content .field,
+  .ws-content .field > * { min-width: 0; max-width: 100%; }
+  .ws-content textarea { min-height: 112px; resize: vertical; }
+  .ws-content input[type="text"],
+  .ws-content input[type="email"],
+  .ws-content input[type="url"],
+  .ws-content input[type="number"],
+  .ws-content input[type="search"],
+  .ws-content input[type="password"],
+  .ws-content select,
+  .ws-content textarea {
+    width: 100%;
+    min-height: 46px;
+    font-size: 16px;
+  }
+  .ws-content .panel { padding: 16px; }
+  .ws-content .panel h2,
+  .ws-content .panel h3 { overflow-wrap: anywhere; }
+  .ws-content .table-wrap,
+  .ws-content .overflow-x-auto { max-width: 100%; overflow-x: auto; }
+  .ws-content .table-wrap table,
+  .ws-content .overflow-x-auto table { min-width: 560px; }
+  .mobile-more-sheet { padding-bottom: calc(26px + env(safe-area-inset-bottom)); }
+}
+
+@media (max-width: 399px) {
+  .hero-title { font-size: clamp(2.9rem, 14vw, 3.45rem); }
+  .hero-cta-row { grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); }
+  .hero-cta-row .btn { font-size: .77rem; padding-inline: 7px; }
+  .footer-grid { column-gap: 12px; }
+  .footer-col a, .footer-col button { font-size: .76rem; }
+}
