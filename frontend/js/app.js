@@ -1013,7 +1013,7 @@ async function renderSettingsView() {
       </div>
 
       <div class="panel" style="padding:22px;">
-        <h3 class="font-display mb-3" style="font-size:1.5rem;">Workspace, Privacy &amp; Notifications</h3>
+        <h3 class="font-display mb-3" style="font-size:1.25rem;">Preferences</h3>
         <div class="flex" style="flex-direction:column;gap:12px;">
     <div class="field">
             <label>Studio Appearance</label>
