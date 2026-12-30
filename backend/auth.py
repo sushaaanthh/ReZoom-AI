@@ -312,7 +312,7 @@ def _send_reset_email(recipient: str, reset_token: str) -> bool:
     smtp_pass = os.getenv("SMTP_PASS", "").strip()
     smtp_from = os.getenv("SMTP_FROM", smtp_user or "noreply@rezoom.ai").strip()
     app_url = os.getenv("APP_PUBLIC_URL", request.host_url.rstrip("/"))
-    reset_link = f"{app_url}/dashboard.html?reset_token={reset_token}"
+    reset_link = f"{app_url}/forgot-password?reset_token={reset_token}"
 
     msg = EmailMessage()
     msg["Subject"] = "ReZoom AI — Password Reset Request"
