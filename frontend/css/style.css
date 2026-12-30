@@ -957,6 +957,31 @@ body.theme-dark .site-header {
   width: var(--sidebar-collapsed);
 }
 
+.ws-sidebar.collapsed .ws-sidebar-header {
+  padding-inline: 8px;
+  justify-content: center;
+  gap: 4px;
+}
+
+.ws-sidebar.collapsed .ws-sidebar-header .brand-mark {
+  display: none;
+}
+
+.ws-sidebar.collapsed #btn-collapse-sidebar {
+  margin: 0 auto;
+}
+
+.ws-main,
+.ws-topbar,
+.ws-content {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.ws-content {
+  box-sizing: border-box;
+}
+
 .ws-sidebar-header {
   height: 64px;
   padding: 0 18px;
