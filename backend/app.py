@@ -108,7 +108,6 @@ def handle_unexpected_error(err):
     request_id = getattr(g, "request_id", "unavailable")
     logger.exception("Unhandled API exception", extra={"event": "request_error", "request_id": request_id})
     return jsonify({"error": "An unexpected server error occurred.", "code": "INTERNAL_ERROR", "request_id": request_id}), 500
-)
 
 _db_initialized = False
 _db_init_lock = threading.Lock()
