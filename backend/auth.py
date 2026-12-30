@@ -145,7 +145,7 @@ def require_auth(fn):
 
 def _auth_response(user: dict, token: str, status: int = 200):
     resp = make_response(jsonify({"user": user}), status)
-    is_secure = request.is_secure or os.getenv("COOKIE_SECURE", "").lower() == "true"
+    is_secure = request.is_secure or os.getenv("VERCEL") == "1" or os.getenv("COOKIE_SECURE", "").lower() == "true"
     resp.set_cookie(
         COOKIE_NAME,
         token,
