@@ -132,10 +132,13 @@ export function initOpeningIntro() {
 
     setTimeout(() => {
       // Pure #FFFFFF white bridge established — Stage 3: reveal landing page cleanly
+      // Fade the intro to a clean white frame first. Keep the landing content
+      // hidden during this fade so the two layers never crossfade over each other.
       overlay.classList.add('rz-intro-reveal');
-      showLandingImmediately();
       setTimeout(() => {
         overlay.remove();
+        // Reveal the actual page only after the intro layer is completely gone.
+        requestAnimationFrame(() => showLandingImmediately());
       }, 560);
     }, toWhiteMs + bridgeHoldMs);
   };
