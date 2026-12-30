@@ -12,6 +12,7 @@ import tempfile
 import uuid
 
 from flask import Flask, g, jsonify, request, send_file, send_from_directory
+from werkzeug.exceptions import HTTPException
 from flask_cors import CORS
 
 from auth import auth_bp, get_current_user, require_auth
@@ -80,13 +81,33 @@ def apply_security_headers(response):
         response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
     if request.path.startswith("/api/"):
         response.headers.setdefault("Cache-Control", "no-store")
+    request_id = getattr(g, "request_id", None)
+    if request_id:
+        response.headers.setdefault("X-Request-ID", request_id)
     return response
 
 @app.before_request
-def reject_oversized_json():
-    if request.path.startswith("/api/") and request.content_length is not None and request.content_length > MAX_UPLOAD_BYTES:
+def reject_oversized_or_invalid_api_payloads():
+    if not request.path.startswith("/api/"):
+        return None
+    if request.content_length is not None and request.content_length > MAX_UPLOAD_BYTES:
         return jsonify({"error": "Request body is too large.", "code": "PAYLOAD_TOO_LARGE"}), 413
+    if request.is_json and request.method in {"POST", "PUT", "PATCH"}:
+        payload = request.get_json(silent=True)
+        if payload is None and request.get_data(cache=True):
+            return jsonify({"error": "Malformed JSON request body.", "code": "INVALID_JSON"}), 400
+        if payload is not None and not isinstance(payload, dict):
+            return jsonify({"error": "JSON request body must be an object.", "code": "VALIDATION_ERROR"}), 400
+    g.request_id = request.headers.get("X-Request-ID", "")[:80] or str(uuid.uuid4())
     return None
+
+@app.errorhandler(Exception)
+def handle_unexpected_error(err):
+    if isinstance(err, HTTPException):
+        return err
+    request_id = getattr(g, "request_id", "unavailable")
+    logger.exception("Unhandled API exception", extra={"event": "request_error", "request_id": request_id})
+    return jsonify({"error": "An unexpected server error occurred.", "code": "INTERNAL_ERROR", "request_id": request_id}), 500
 )
 
 _db_initialized = False
