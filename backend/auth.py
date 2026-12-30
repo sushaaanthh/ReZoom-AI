@@ -372,32 +372,22 @@ def forgot_password():
         smtp_sent = _send_reset_email(email, raw_token)
     except Exception as exc:
         logger.warning("SMTP password reset delivery failed: %s", type(exc).__name__)
-        return jsonify(
-            {
-                "error": "Email delivery is currently unavailable. Please contact support or verify SMTP settings.",
-                "code": "EMAIL_DELIVERY_FAILED",
-            }
-        ), 503
+        return jsonify({
+            "ok": True,
+            "message": "If an account exists for that email, reset instructions have been processed.",
+        })
 
     if smtp_sent:
-        return jsonify(
-            {
-                "ok": True,
-                "email_sent": True,
-                "message": "Password reset instructions have been sent to your email address.",
-            }
-        )
+        return jsonify({
+            "ok": True,
+            "message": "If an account exists for that email, reset instructions have been processed.",
+        })
 
     # Honest local/non-SMTP mode: never pretend email was sent
     is_local = request.host.startswith("127.0.0.1") or request.host.startswith("localhost")
     payload = {
         "ok": True,
-        "email_sent": False,
-        "smtp_configured": False,
-        "message": (
-            "SMTP email delivery is not configured on this server. "
-            + ("Use the local verification token below to reset your password." if is_local else "Contact your administrator to configure SMTP.")
-        ),
+        "message": "If an account exists for that email, reset instructions have been processed.",
     }
     if is_local and os.getenv("ALLOW_LOCAL_RESET_TOKEN", "").lower() == "true":
         payload["local_reset_token"] = raw_token
