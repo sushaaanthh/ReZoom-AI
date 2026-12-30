@@ -87,7 +87,11 @@ def get_groq_model() -> str:
 def get_secret_key() -> str:
     env_secret = os.getenv("SECRET_KEY", "").strip()
     if env_secret:
+        if len(env_secret) < 32:
+            raise RuntimeError("SECRET_KEY must contain at least 32 characters.")
         return env_secret
+    if os.getenv("VERCEL") == "1":
+        raise RuntimeError("SECRET_KEY must be configured in production.")
     os.makedirs(DATA_DIR, exist_ok=True)
     secret_file = os.path.join(DATA_DIR, ".secret_key")
     if os.path.exists(secret_file):
@@ -101,8 +105,19 @@ def get_secret_key() -> str:
     return generated
 
 
-def get_cors_origins() -> list[str] | str:
-    raw = os.getenv("CORS_ORIGINS", "*").strip()
-    if raw == "*" or not raw:
-        return "*"
-    return [origin.strip() for origin in raw.split(",") if origin.strip()]
+def get_cors_origins() -> list[str]:
+    raw = os.getenv("CORS_ORIGINS", "").strip()
+    if raw:
+        return [origin.strip().rstrip("/") for origin in raw.split(",") if origin.strip() and origin.strip() != "*"]
+    if os.getenv("VERCEL") == "1":
+        return ["https://re-zoom-ai.vercel.app"]
+    return ["http://localhost:5173", "http://127.0.0.1:5173"]
+
+def validate_production_config() -> None:
+    if os.getenv("VERCEL") == "1":
+        if not os.getenv("SECRET_KEY", "").strip():
+            raise RuntimeError("SECRET_KEY must be configured in production.")
+        if not os.getenv("DATABASE_URL", "").strip():
+            raise RuntimeError("DATABASE_URL must be configured in production.")
+        if os.getenv("CORS_ORIGINS", "").strip() == "*":
+            raise RuntimeError("Wildcard CORS is not permitted in production.")
