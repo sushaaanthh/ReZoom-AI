@@ -78,7 +78,7 @@ def _database_check(key: str, max_requests: int, window_seconds: int) -> tuple[b
             with db_session() as conn:
                 conn.execute("DELETE FROM rate_limit_buckets WHERE expires_at < NOW()")
                 conn.execute("DELETE FROM auth_sessions WHERE expires_at < NOW() OR revoked_at < NOW() - INTERVAL '7 days'")
-                conn.execute("DELETE FROM password_resets WHERE expires_at < NOW() - INTERVAL '7 days' OR used_at < NOW() - INTERVAL '7 days'")
+                conn.execute("DELETE FROM password_resets WHERE expires_at::timestamptz < NOW() - INTERVAL '7 days' OR (used_at IS NOT NULL AND used_at::timestamptz < NOW() - INTERVAL '7 days')")
         except Exception as exc:
             logger.warning("Rate-limit bucket cleanup failed (%s)", type(exc).__name__)
 
