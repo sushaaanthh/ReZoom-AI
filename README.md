@@ -170,7 +170,7 @@ The frontend API client uses the Vite development proxy/local backend configurat
 | `SMTP_HOST`, `SMTP_PORT` | For email | SMTP server settings for password-reset email delivery. |
 | `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | For email | SMTP credentials and sender address. |
 | `APP_PUBLIC_URL` | For email | Public application URL used to build password-reset links. |
-| `VITE_API_BASE` | Deployment-specific | Optional backend base URL embedded into the frontend build. |\n| `UPSTASH_REDIS_REST_URL` | Recommended in production | Upstash Redis REST endpoint used for shared rate-limit counters. |\n| `UPSTASH_REDIS_REST_TOKEN` | Recommended in production | Upstash Redis REST token. Keep this server-side; never use a `VITE_` prefix. |\n| `RATE_LIMIT_REQUIRE_REDIS` | No | Set to `true` to fail closed with HTTP 503 if Upstash is missing or unavailable. Defaults to `false` for local-development compatibility. |
+| `VITE_API_BASE` | Deployment-specific | Optional backend base URL embedded into the frontend build. |\n| `DATABASE_URL` | Required in production | Supabase PostgreSQL transaction-pooler connection used for application data and shared rate-limit counters. Keep it server-side. |
 
 Never commit `.env` files, API keys, database passwords, or production secrets.
 
@@ -197,19 +197,13 @@ The current production application is deployed on Vercel with the Flask framewor
 
 ### Shared API rate limiting
 
-The API rate limiter uses Upstash Redis REST so counters can be shared across Vercel serverless instances. Configure these two server-side environment variables in the Vercel project:
+The API rate limiter stores atomic fixed-window counters in the existing Supabase PostgreSQL database. This keeps IP, account, authenticated-user, and daily AI quotas consistent across Vercel serverless instances without requiring a separate Redis service.
 
-- `UPSTASH_REDIS_REST_URL`
-- `UPSTASH_REDIS_REST_TOKEN`
+Production uses the existing server-side `DATABASE_URL` connection (Supabase transaction pooler). No additional rate-limit environment variables or API keys are required. Local development without `DATABASE_URL` uses an in-process fallback; if the configured database is unavailable, protected requests fail closed with HTTP `503` rather than silently weakening protection.
 
-Create a Redis database in Upstash, copy its REST URL and REST token, and add both values to the Vercel project's Environment Variables for Production (and Preview/Development if those environments need shared limits). Redeploy after adding them.
+The limiter applies IP and authenticated-user limits, account-identifier limits to selected authentication routes, and shared daily quotas across AI endpoints. A rejected request receives HTTP `429` and a `Retry-After` header.
 
-Until both values are configured, the application uses a process-local fallback so existing API functionality continues to work. That fallback is not globally consistent across serverless instances. Set `RATE_LIMIT_REQUIRE_REDIS=true` after verifying the Upstash connection if you want the API to fail closed rather than run without shared protection.
-
-The limiter applies IP and authenticated-user limits, account-identifier limits to selected authentication routes, and a shared daily quota across AI endpoints. A rejected request receives HTTP `429` and a `Retry-After` header.
-
-Do not put backend secrets in public frontend variables or commit them to the repository. Verify `/api/health` and exercise the rate-limited routes after deployment.
-
+The dedicated `rate_limit_buckets` table is private to the backend database connection and has row-level security enabled. Expired counter rows are periodically cleaned up.
 ---
 
 ## Responsible use
