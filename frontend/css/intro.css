@@ -608,3 +608,85 @@ html.has-reveal-js [data-reveal].is-revealed {
   background-size: 4px 4px, 7px 7px, 100% 9px;
   background-position: 0 0, 2px 3px, 0 0;
 }
+
+
+/* ==========================================================================
+   REFINED INTRO MOTION — paper arrival + continuous landing handoff
+   ========================================================================== */
+
+/* The sheet enters with weight and perspective instead of appearing in place. */
+.rz-paper-actor {
+  transform-origin: 50% 55%;
+  backface-visibility: hidden;
+  animation: rz-paper-flow-in 1.08s cubic-bezier(0.18, 0.72, 0.22, 1) both;
+  will-change: transform, opacity;
+}
+
+@keyframes rz-paper-flow-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 118px, -90px) rotateX(42deg) rotateY(-30deg) rotateZ(-13deg) scale(.68);
+  }
+  62% {
+    opacity: 1;
+    transform: translate3d(0, -10px, 0) rotateX(-5deg) rotateY(7deg) rotateZ(2deg) scale(1.025);
+  }
+  82% {
+    transform: translate3d(0, 3px, 0) rotateX(2deg) rotateY(-2deg) rotateZ(-.7deg) scale(.992);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotateX(0) rotateY(0) rotateZ(0) scale(1);
+  }
+}
+
+/* Subtle edge thickness, curled corner and directional contact shadow. */
+.rz-paper-card {
+  transform: translateZ(1px);
+  transform-style: preserve-3d;
+  backface-visibility: hidden;
+  filter: drop-shadow(0 18px 20px rgba(0,0,0,.18));
+}
+.rz-paper-card::before {
+  transform: translateZ(1px);
+}
+.rz-paper-card::after {
+  transform: translateZ(2px);
+}
+.rz-paper-actor::after {
+  content: "";
+  position: absolute;
+  left: 8%;
+  right: 5%;
+  bottom: -10px;
+  height: 24px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(0,0,0,.48), rgba(0,0,0,0) 72%);
+  filter: blur(12px);
+  transform: translateZ(-8px) scaleX(.82);
+  opacity: .7;
+  pointer-events: none;
+}
+
+/* Exit is a true layered handoff: page comes alive underneath while the
+   paper scene and caption quietly recede. The travelling wordmark stays above. */
+.rz-intro-overlay {
+  transition: background-color 1.35s cubic-bezier(.2,.72,.18,1);
+}
+.rz-intro-overlay.rz-intro-exit {
+  background-color: rgba(10,10,10,0);
+  pointer-events: none;
+}
+.rz-intro-overlay.rz-intro-exit .rz-intro-stage,
+.rz-intro-overlay.rz-intro-exit .rz-intro-caption,
+.rz-intro-overlay.rz-intro-exit .rz-intro-skip {
+  opacity: 0;
+  transform: translateY(-8px) scale(.985);
+  transition: opacity .72s cubic-bezier(.2,.72,.18,1), transform .85s cubic-bezier(.2,.72,.18,1);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rz-paper-actor { animation: none; }
+  .rz-intro-overlay, .rz-intro-overlay * { transition-duration: .01ms !important; }
+}
