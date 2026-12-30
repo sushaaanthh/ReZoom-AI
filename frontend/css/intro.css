@@ -444,6 +444,10 @@ html.has-reveal-js [data-reveal].is-revealed {
   position: absolute;
   right: -12px;
   top: 22px;
+  z-index: 12;
+  transform: translateZ(18px) scale(0.6);
+  transform-style: preserve-3d;
+  backface-visibility: hidden;
   width: 44px;
   height: 44px;
   background: #FF5A1F;
@@ -453,13 +457,12 @@ html.has-reveal-js [data-reveal].is-revealed {
   justify-content: center;
   box-shadow: 0 10px 24px rgba(255, 90, 31, 0.45);
   opacity: 0;
-  transform: scale(0.6);
   transition: opacity 0.38s ease, transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .rz-intro-overlay[data-scene="4"] .rz-success-tick {
   opacity: 1;
-  transform: scale(1);
+  transform: translateZ(18px) scale(1);
 }
 
 .rz-brand-reveal {
