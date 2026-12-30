@@ -2280,3 +2280,83 @@ body.reduced-motion *, body.reduced-motion *::before, body.reduced-motion *::aft
   .footer-grid { column-gap: 12px; }
   .footer-col a, .footer-col button { font-size: .76rem; }
 }
+
+
+/* ==========================================================================
+   QUIET INTERACTION POLISH — consistent, restrained feedback across the app
+   ========================================================================== */
+@media (hover: hover) and (pointer: fine) {
+  .ws-nav-item,
+  .mobile-tab-btn,
+  .stage-pill,
+  .template-showcase-card,
+  .entry-card,
+  .swiss-card,
+  .kpi-card,
+  .nav-link,
+  .brand-mark,
+  .notif-dropdown button,
+  .mobile-more-sheet button {
+    transition:
+      transform .22s var(--ease-swiss),
+      border-color .22s ease,
+      background-color .22s ease,
+      box-shadow .22s ease,
+      color .22s ease;
+  }
+
+  .ws-nav-item:not(:disabled):hover,
+  .mobile-tab-btn:not(:disabled):hover {
+    transform: translateX(2px);
+    color: var(--accent);
+  }
+
+  .stage-pill:not(:disabled):hover {
+    transform: translateY(-1px);
+  }
+
+  .template-showcase-card:hover,
+  .entry-card:hover,
+  .swiss-card:hover,
+  .kpi-card:hover {
+    transform: translateY(-2px);
+    border-color: var(--accent-border);
+    box-shadow: 0 8px 22px rgba(10,10,10,.055);
+  }
+
+  .template-showcase-card,
+  .entry-card,
+  .swiss-card,
+  .kpi-card {
+    will-change: transform;
+  }
+
+  .nav-link:hover,
+  .brand-mark:hover {
+    color: var(--accent);
+  }
+
+  .notif-dropdown button:hover,
+  .mobile-more-sheet button:hover {
+    transform: translateX(2px);
+  }
+
+  /* Give non-.btn icon/action buttons the same gentle response. */
+  .ws-content button:not(.btn):not(:disabled),
+  .ws-topbar button:not(.btn):not(:disabled) {
+    transition: transform .18s var(--ease-swiss), color .18s ease, background-color .18s ease;
+  }
+  .ws-content button:not(.btn):not(:disabled):hover,
+  .ws-topbar button:not(.btn):not(:disabled):hover {
+    color: var(--accent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ws-nav-item, .mobile-tab-btn, .stage-pill, .template-showcase-card,
+  .entry-card, .swiss-card, .kpi-card, .nav-link, .brand-mark,
+  .notif-dropdown button, .mobile-more-sheet button {
+    transition: none !important;
+    transform: none !important;
+  }
+}
