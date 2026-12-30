@@ -1,39 +1,30 @@
 """
 Shared rate limiting for ReZoom AI.
 
-Uses Upstash Redis REST when configured, so limits are consistent across
-Vercel serverless instances. A process-local fallback keeps local development
-working until the Upstash environment variables are configured.
+Production counters are stored in the existing Supabase PostgreSQL database,
+so limits are shared across Vercel serverless instances. Local development
+without DATABASE_URL uses a process-local sliding-window fallback.
 """
 from collections import defaultdict, deque
 from functools import wraps
 import hashlib
-import json
 import logging
 import os
 import threading
 import time
-from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
 
 from flask import g, jsonify, request
 
-logger = logging.getLogger("rezoom.rate_limit")
+from db import db_session
 
-_UPSTASH_URL = os.getenv("UPSTASH_REDIS_REST_URL", "").strip().rstrip("/")
-_UPSTASH_TOKEN = os.getenv("UPSTASH_REDIS_REST_TOKEN", "").strip()
-_REQUIRE_REDIS = os.getenv("RATE_LIMIT_REQUIRE_REDIS", "false").lower() == "true"
-_REDIS_SCRIPT = """
-local count = redis.call('INCR', KEYS[1])
-if count == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end
-local ttl = redis.call('TTL', KEYS[1])
-return {count, ttl}
-"""
+logger = logging.getLogger("rezoom.rate_limit")
+_DATABASE_CONFIGURED = bool(os.getenv("DATABASE_URL", "").strip())
+_cleanup_lock = threading.Lock()
+_cleanup_counter = 0
 
 
 class SlidingWindowLimiter:
-    """Thread-safe local fallback. Production should use the shared Redis store."""
-
+    """Thread-safe local fallback for development without a database."""
     def __init__(self):
         self._buckets: dict[str, deque[float]] = defaultdict(deque)
         self._lock = threading.Lock()
@@ -55,52 +46,61 @@ _local_limiter = SlidingWindowLimiter()
 _warned_local_fallback = False
 
 
-def _redis_check(key: str, window_seconds: int) -> tuple[int, int]:
-    """Atomically increment a fixed-window counter using the Upstash REST API."""
-    endpoint = f"{_UPSTASH_URL}/"
-    command = ["EVAL", _REDIS_SCRIPT, "1", key, str(window_seconds)]
-    req = Request(
-        endpoint,
-        data=json.dumps(command).encode("utf-8"),
-        headers={
-            "Authorization": f"Bearer {_UPSTASH_TOKEN}",
-            "Content-Type": "application/json",
-        },
-        method="POST",
-    )
-    with urlopen(req, timeout=2.5) as response:
-        payload = json.loads(response.read().decode("utf-8"))
-    result = payload.get("result")
-    if not isinstance(result, list) or len(result) < 2:
-        raise RuntimeError("Unexpected Upstash rate-limit response")
-    return int(result[0]), max(1, int(result[1]))
+def _database_check(key: str, max_requests: int, window_seconds: int) -> tuple[bool, int]:
+    """Atomically increment a fixed-window bucket in Supabase Postgres."""
+    global _cleanup_counter
+    now = int(time.time())
+    window_start = (now // window_seconds) * window_seconds
+    bucket_key = f"{key}:{window_start}"
+    retry_after = max(1, window_start + window_seconds - now)
+
+    with db_session() as conn:
+        row = conn.execute(
+            """
+            INSERT INTO rate_limit_buckets (bucket_key, hit_count, expires_at)
+            VALUES (?, 1, to_timestamp(?))
+            ON CONFLICT (bucket_key)
+            DO UPDATE SET hit_count = rate_limit_buckets.hit_count + 1
+            RETURNING hit_count
+            """,
+            (bucket_key, window_start + (window_seconds * 2)),
+        ).fetchone()
+        count = int(row["hit_count"])
+
+    # Keep the small counter table bounded without a scheduled job.
+    with _cleanup_lock:
+        _cleanup_counter += 1
+        should_cleanup = _cleanup_counter >= 1000
+        if should_cleanup:
+            _cleanup_counter = 0
+    if should_cleanup:
+        try:
+            with db_session() as conn:
+                conn.execute("DELETE FROM rate_limit_buckets WHERE expires_at < NOW()")
+        except Exception as exc:
+            logger.warning("Rate-limit bucket cleanup failed (%s)", type(exc).__name__)
+
+    return count <= max_requests, retry_after
 
 
 def _check(key: str, max_requests: int, window_seconds: int) -> tuple[bool, int]:
     global _warned_local_fallback
-    if _UPSTASH_URL and _UPSTASH_TOKEN:
-        try:
-            count, retry_after = _redis_check(key, window_seconds)
-            return count <= max_requests, retry_after
-        except (HTTPError, URLError, TimeoutError, ValueError, RuntimeError, OSError) as exc:
-            logger.error("Upstash rate-limit check failed (%s)", type(exc).__name__)
-            if _REQUIRE_REDIS:
-                raise
-
-    elif _REQUIRE_REDIS:
-        raise RuntimeError("Upstash rate limiting is required but its environment variables are missing")
+    if _DATABASE_CONFIGURED:
+        # Never silently fall back to per-instance limits in production if
+        # Supabase is configured but unavailable: fail closed instead.
+        return _database_check(key, max_requests, window_seconds)
 
     if not _warned_local_fallback:
         logger.warning(
-            "Upstash is not configured or unavailable; using process-local rate limits. "
-            "Set UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN for shared limits."
+            "DATABASE_URL is not configured; using process-local rate limits. "
+            "Production must configure DATABASE_URL for shared rate limiting."
         )
         _warned_local_fallback = True
     return _local_limiter.check(key, max_requests, window_seconds)
 
 
 def _client_ip() -> str:
-    # Vercel supplies x-real-ip from its edge. Do not trust arbitrary forwarded chains.
+    # Vercel supplies x-real-ip. Do not trust arbitrary forwarded chains.
     return (request.headers.get("X-Real-IP") or request.remote_addr or "unknown").strip()[:100]
 
 
@@ -127,7 +127,7 @@ def rate_limit(
     daily_scope: str | None = None,
     identity_field: str | None = None,
 ):
-    """Limit by IP and, when authenticated, user ID; optionally enforce a shared daily user quota."""
+    """Limit by IP and authenticated user; optionally enforce a daily user quota."""
     def decorator(fn):
         @wraps(fn)
         def wrapper(*args, **kwargs):
@@ -164,7 +164,7 @@ def rate_limit(
                             "Your daily usage limit has been reached. Please try again later.",
                         )
             except Exception:
-                logger.exception("Rate-limit storage unavailable")
+                logger.exception("Supabase rate-limit storage unavailable")
                 response = jsonify({
                     "error": "Request protection is temporarily unavailable. Please try again shortly.",
                     "code": "RATE_LIMIT_UNAVAILABLE",
