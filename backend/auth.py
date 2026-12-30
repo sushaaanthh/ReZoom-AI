@@ -266,6 +266,7 @@ def logout():
 
 @auth_bp.route("/api/auth/me", methods=["GET"])
 @require_auth
+@rate_limit(max_requests=60, window_seconds=60, scope="api_general")
 def me():
     return jsonify({"user": g.current_user})
 
@@ -421,6 +422,7 @@ def reset_password():
 
 @auth_bp.route("/api/account/profile", methods=["PUT"])
 @require_auth
+@rate_limit(max_requests=60, window_seconds=60, scope="api_general")
 def update_profile():
     user = g.current_user
     data = request.get_json(silent=True) or {}
@@ -479,6 +481,7 @@ def update_profile():
 
 @auth_bp.route("/api/account/password", methods=["PUT"])
 @require_auth
+@rate_limit(max_requests=60, window_seconds=60, scope="api_general")
 def change_password():
     user = g.current_user
     data = request.get_json(silent=True) or {}
@@ -503,6 +506,7 @@ def change_password():
 
 @auth_bp.route("/api/account/preferences", methods=["PUT"])
 @require_auth
+@rate_limit(max_requests=60, window_seconds=60, scope="api_general")
 def update_preferences():
     user = g.current_user
     data = request.get_json(silent=True) or {}
@@ -536,6 +540,7 @@ def update_preferences():
 
 @auth_bp.route("/api/account/export", methods=["GET"])
 @require_auth
+@rate_limit(max_requests=60, window_seconds=60, scope="api_general")
 def export_account_data():
     user = g.current_user
     with db_session() as conn:
@@ -559,6 +564,7 @@ def export_account_data():
 
 @auth_bp.route("/api/account", methods=["DELETE"])
 @require_auth
+@rate_limit(max_requests=60, window_seconds=60, scope="api_general")
 def delete_account():
     user = g.current_user
     data = request.get_json(silent=True) or {}
