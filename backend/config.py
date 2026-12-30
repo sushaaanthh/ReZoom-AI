@@ -132,7 +132,7 @@ def get_cors_origins() -> list[str]:
     return ["http://localhost:5173", "http://127.0.0.1:5173"]
 
 def validate_production_config() -> None:
-    if os.getenv("VERCEL") == "1":
+    if os.getenv("VERCEL_ENV") == "production":
         if not os.getenv("SECRET_KEY", "").strip():
             raise RuntimeError("SECRET_KEY must be configured in production.")
         if not os.getenv("DATABASE_URL", "").strip():
