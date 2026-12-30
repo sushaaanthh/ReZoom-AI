@@ -469,7 +469,7 @@ function getActiveResume() {
 /* ==========================================================================
    VIEW NAVIGATION
    ========================================================================== */
-async function navigateTo(viewId) {
+async async function navigateTo(viewId) {
   state.currentView = viewId;
   const navMeta = NAV_ITEMS.find((i) => i.id === viewId);
   document.getElementById('topbar-view-title').textContent = navMeta ? navMeta.label : 'Workspace';
