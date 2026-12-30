@@ -229,6 +229,12 @@ function updateSidebarUserUI() {
    ========================================================================== */
 function initTopChrome() {
   document.getElementById('btn-collapse-sidebar').innerHTML = ICONS.sidebar;
+  document.getElementById('workspace-home-link')?.addEventListener('click', (event) => {
+    event.preventDefault();
+    const content = document.querySelector('.ws-content');
+    if (content) content.scrollTo({ top: 0, behavior: state.user?.preferences?.reduced_motion ? 'auto' : 'smooth' });
+    window.scrollTo({ top: 0, behavior: state.user?.preferences?.reduced_motion ? 'auto' : 'smooth' });
+  });
   document.getElementById('bell-icon-host').innerHTML = ICONS.bell;
 
   const sidebar = document.getElementById('ws-sidebar');
