@@ -3,7 +3,7 @@ PostgreSQL persistence layer for ReZoom AI.
 
 The application keeps its small SQLite-style DB API (qmark placeholders and
 row["column"] access) behind this adapter, while all production data lives in
-Supabase Postgres. Set DATABASE_URL to the Supabase Transaction Pooler URI for serverless hosting.
+Supabase Postgres. Set DATABASE_URL to the Supabase Transaction Pooler URI (port 6543) for production hosting.
 """
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -63,15 +63,15 @@ class PostgresConnection:
 def get_connection() -> PostgresConnection:
     if not _DATABASE_URL:
         raise RuntimeError(
-            "DATABASE_URL is not configured. Set it to the Supabase PostgreSQL "
-            "Session Pooler connection string in the backend environment."
+            "DATABASE_URL is not configured. Set it to the Supabase Transaction Pooler "
+            "connection string (port 6543) in the backend environment."
         )
     # Avoid parsing a secret-bearing URL here. Render Free is IPv4-only, so
     # Supabase's Session Pooler hostname is required; direct DB host is IPv6-only.
     if ".pooler.supabase.com" not in _DATABASE_URL:
         raise RuntimeError(
             "DATABASE_URL must use the Supabase Transaction Pooler URI from the Connect panel "
-            "(transaction mode, port 6543), not the direct database host."
+            "(transaction mode, port 6543), not the direct database host or session pooler."
         )
     # Log only non-secret connection metadata using libpq's own DSN parser.
     # This avoids URL-parser differences and never prints the password.
