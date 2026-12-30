@@ -77,6 +77,8 @@ def _database_check(key: str, max_requests: int, window_seconds: int) -> tuple[b
         try:
             with db_session() as conn:
                 conn.execute("DELETE FROM rate_limit_buckets WHERE expires_at < NOW()")
+                conn.execute("DELETE FROM auth_sessions WHERE expires_at < NOW() OR revoked_at < NOW() - INTERVAL '7 days'")
+                conn.execute("DELETE FROM password_resets WHERE expires_at < NOW() - INTERVAL '7 days' OR used_at < NOW() - INTERVAL '7 days'")
         except Exception as exc:
             logger.warning("Rate-limit bucket cleanup failed (%s)", type(exc).__name__)
 
@@ -151,18 +153,22 @@ def rate_limit(
                     if not allowed:
                         return _rate_limited_response(retry_after)
 
-                if daily_limit and user_id:
+                if daily_limit:
                     bucket = daily_scope or scope
-                    allowed, retry_after = _check(
-                        f"rezoom:quota:{bucket}:{_fingerprint(user_id)}",
-                        daily_limit,
-                        86400,
-                    )
-                    if not allowed:
-                        return _rate_limited_response(
-                            retry_after,
-                            "Your daily usage limit has been reached. Please try again later.",
+                    quota_identities = {f"ip:{_fingerprint(_client_ip())}"}
+                    if user_id:
+                        quota_identities.add(f"user:{_fingerprint(user_id)}")
+                    for quota_identity in quota_identities:
+                        allowed, retry_after = _check(
+                            f"rezoom:quota:{bucket}:{quota_identity}",
+                            daily_limit,
+                            86400,
                         )
+                        if not allowed:
+                            return _rate_limited_response(
+                                retry_after,
+                                "Your daily usage limit has been reached. Please try again later.",
+                            )
             except Exception:
                 logger.exception("Supabase rate-limit storage unavailable")
                 response = jsonify({
