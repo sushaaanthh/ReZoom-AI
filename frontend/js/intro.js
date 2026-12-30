@@ -185,22 +185,33 @@ export function initOpeningIntro() {
 
     setTimeout(() => {
       if (landingWord && morphClone) {
-        landingWord.style.visibility = 'visible';
-        landingWord.style.opacity = '1';
+        // Take control of the destination before revealing it. The intro's
+        // normal hero-reveal transition otherwise makes the real title pop
+        // in at the end of the travelling clone.
+        landingWord.style.transition = 'none';
         landingWord.style.transform = 'none';
         landingWord.style.filter = 'none';
-        landingWord.style.transition = 'none';
-        // Brief overlap: the real heading takes over while the travelling
-        // wordmark dissolves, avoiding a one-frame pop at the handoff.
+        landingWord.style.opacity = '0';
+        landingWord.style.visibility = 'visible';
+
+        // Crossfade the clone into the actual heading so the handoff reads
+        // as one continuous wordmark rather than a second title appearing.
+        landingWord.animate([{ opacity: 0 }, { opacity: 1 }], {
+          duration: 340,
+          easing: 'ease-out',
+          fill: 'forwards',
+        });
         morphClone.animate([{ opacity: 1 }, { opacity: 0 }], {
-          duration: 260,
+          duration: 340,
           easing: 'ease-out',
           fill: 'forwards',
         });
         setTimeout(() => {
           morphClone.remove();
+          landingWord.style.opacity = '';
+          landingWord.style.transition = '';
           overlay.remove();
-        }, 280);
+        }, 360);
       } else {
         morphClone?.remove();
         overlay.remove();
