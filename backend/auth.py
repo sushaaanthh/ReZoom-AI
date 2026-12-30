@@ -170,7 +170,7 @@ def register():
         return jsonify({"error": "Name must be between 2 and 80 characters.", "code": "VALIDATION_ERROR"}), 400
     if not EMAIL_RE.match(email):
         return jsonify({"error": "Please enter a valid email address.", "code": "VALIDATION_ERROR"}), 400
-    if len(password) < 8:
+    if len(password) < 12 or len(password) > 128:
         return jsonify({"error": "Password must be at least 8 characters long.", "code": "VALIDATION_ERROR"}), 400
 
     now = utc_now_iso()
@@ -214,6 +214,8 @@ def register():
 
 @auth_bp.route("/api/auth/login", methods=["POST"])
 @rate_limit(max_requests=10, window_seconds=300, scope="auth_login", identity_field="email")
+_DUMMY_PASSWORD_HASH = generate_password_hash("rezoom-invalid-login-timing-sentinel")
+
 def login():
     data = request.get_json(silent=True) or {}
     email = (data.get("email") or "").strip().lower()
@@ -224,7 +226,9 @@ def login():
 
     with db_session() as conn:
         row = conn.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
-        if not row or not check_password_hash(row["password_hash"], password):
+        stored_hash = row["password_hash"] if row else _DUMMY_PASSWORD_HASH
+        password_ok = check_password_hash(stored_hash, password)
+        if not row or not password_ok:
             return jsonify({"error": "Invalid email or password.", "code": "INVALID_CREDENTIALS"}), 401
         user = _serialize_user(row)
 
@@ -409,8 +413,8 @@ def reset_password():
 
     if not raw_token:
         return jsonify({"error": "Reset token is required.", "code": "VALIDATION_ERROR"}), 400
-    if len(new_password) < 8:
-        return jsonify({"error": "New password must be at least 8 characters.", "code": "VALIDATION_ERROR"}), 400
+    if len(new_password) < 12 or len(new_password) > 128:
+        return jsonify({"error": "New password must be between 12 and 128 characters.", "code": "VALIDATION_ERROR"}), 400
 
     token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
     now_iso = utc_now_iso()
@@ -420,7 +424,7 @@ def reset_password():
             """
             SELECT * FROM password_resets
             WHERE token_hash = ? AND used_at IS NULL
-            ORDER BY created_at DESC LIMIT 1
+            ORDER BY created_at DESC LIMIT 1 FOR UPDATE
             """,
             (token_hash,),
         ).fetchone()
@@ -513,7 +517,7 @@ def change_password():
     current_pw = data.get("current_password") or ""
     new_pw = data.get("new_password") or ""
 
-    if len(new_pw) < 8:
+    if len(new_pw) < 12 or len(new_pw) > 128:
         return jsonify({"error": "New password must be at least 8 characters.", "code": "VALIDATION_ERROR"}), 400
 
     with db_session() as conn:
