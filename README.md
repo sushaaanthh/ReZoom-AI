@@ -206,12 +206,6 @@ The limiter applies IP and authenticated-user limits, account-identifier limits 
 The `rate_limit_buckets` and `auth_sessions` tables are private to the backend database connection and have row-level security enabled. Expired rate-limit counters, sessions, and reset records are opportunistically cleaned up. The application does not configure Supabase's plan-level backups: verify that automated backups/PITR are enabled for the project and periodically test a restore.
 ---
 
-## Public beta
-
-ReZoom AI is free to try during this public beta. AI features are rate-limited to protect shared capacity; repeated requests may return HTTP `429` with a retry delay. There is no paid plan or unlimited-use promise. Please report bugs and share feedback through [GitHub Issues](https://github.com/sushaaanthh/ReZoom-AI/issues).
-
-The landing-page preview uses fictional demonstration content so visitors can explore template styles before creating an account. Replace it with your own details before exporting.
-
 ## Responsible use
 
 - Review AI-generated edits before using them in an application.
