@@ -37,11 +37,7 @@ async function resolveResumeSource(resumes, selectId, fileInput, stageHost) {
    ========================================================================== */
 export function renderOptimizerView(root, { resumes, activeResumeId, onResumeUpdated }) {
   root.innerHTML = `
-    <div class="mb-4">
-      <span class="section-index">AI OPTIMIZER</span>
-      <h2 class="font-display" style="font-size:2.4rem;">Your Resume's TRUTH NUKE</h2>
-      <p class="text-secondary text-sm">Review actionable suggestions line by line. Your resume is only updated when you accept suggestions.</p>
-    </div>
+    <p class="text-secondary text-sm mb-4">Review suggestions one by one. Your resume changes only when you accept them.</p>
 
     <div class="panel" style="padding:22px;">
       <div class="grid-2">
@@ -276,13 +272,7 @@ export function renderJDMatcherView(
   let selectedAnalysisId = initialAnalysisId;
 
   root.innerHTML = `
-    <div class="flex items-center justify-between mb-4" style="flex-wrap:wrap;gap:12px;">
-      <div>
-        <span class="section-index">CENTRAL ANALYSIS WORKSPACE</span>
-        <h2 class="font-display" style="font-size:2.4rem;">JD Matcher &amp; ATS Diagnostics</h2>
-        <p class="text-secondary text-sm">Upload a resume → Add a job description → Understand your compatibility → Improve your chances.</p>
-      </div>
-    </div>
+    <p class="text-secondary text-sm mb-4">Compare your resume with a target role, or run a standalone ATS check.</p>
 
     <div id="jm-workspace-panel" class="${subTab === 'workspace' ? '' : 'hidden'}">
       <div class="panel-subtle mb-4" style="padding:12px 16px;border-left:3px solid var(--accent);">
