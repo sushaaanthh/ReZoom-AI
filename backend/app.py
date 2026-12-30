@@ -822,7 +822,14 @@ def export_docx_route():
         return jsonify({"error": "Invalid resume payload.", "code": "VALIDATION_ERROR"}), 400
 
     resume_id = data.get("resume_id")
+    with db_session() as conn:
+        if not _owned_resume(conn, resume_id, user["id"]):
+            return jsonify({"error": "Resume not found.", "code": "NOT_FOUND"}), 404
+
     normalized = normalize_resume_schema(data)
+    normalized["template"] = str(data.get("template") or "classic").strip().lower()
+    if normalized["template"] not in ALLOWED_TEMPLATES:
+        normalized["template"] = "classic"
     docx_bytes = generate_docx_bytes(normalized)
     safe_title = "".join(c for c in (normalized.get("name") or "ReZoom_Resume") if c.isalnum() or c in (" ", "_", "-")).strip().replace(" ", "_") or "ReZoom_Resume"
 
