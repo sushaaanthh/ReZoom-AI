@@ -22,6 +22,7 @@ from config import (
     get_cors_origins,
     get_groq_model,
     get_secret_key,
+    validate_production_config,
 )
 from db import (
     compute_completion_pct,
@@ -46,14 +47,46 @@ from services.parser import PDFValidationError, extract_and_structure, normalize
 logger = logging.getLogger("rezoom.app")
 
 app = Flask(__name__, static_folder=FRONTEND_DIR, static_url_path='')
+validate_production_config()
 app.secret_key = get_secret_key()
 app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_BYTES
+app.config["MAX_FORM_MEMORY_SIZE"] = MAX_UPLOAD_BYTES
+app.config["JSON_SORT_KEYS"] = False
 
 CORS(
     app,
     origins=get_cors_origins(),
     supports_credentials=True,
     allow_headers=["Content-Type", "Authorization"],
+    methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    max_age=600,
+)
+
+@app.after_request
+def apply_security_headers(response):
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    response.headers.setdefault("Cross-Origin-Resource-Policy", "same-site")
+    response.headers.setdefault(
+        "Content-Security-Policy",
+        "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; "
+        "form-action 'self'; img-src 'self' data: blob: https:; font-src 'self' data: https://fonts.gstatic.com; "
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; script-src 'self' 'unsafe-inline'; "
+        "connect-src 'self' https://api.groq.com"
+    )
+    if request.is_secure or os.getenv("VERCEL") == "1":
+        response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+    if request.path.startswith("/api/"):
+        response.headers.setdefault("Cache-Control", "no-store")
+    return response
+
+@app.before_request
+def reject_oversized_json():
+    if request.path.startswith("/api/") and request.content_length is not None and request.content_length > MAX_UPLOAD_BYTES:
+        return jsonify({"error": "Request body is too large.", "code": "PAYLOAD_TOO_LARGE"}), 413
+    return None
 )
 
 _db_initialized = False
@@ -77,6 +110,15 @@ def initialize_database_on_first_api_request():
     return None
 
 app.register_blueprint(auth_bp)
+
+
+def _owned_resume(conn, resume_id: str | None, user_id: str) -> bool:
+    if not resume_id:
+        return True
+    return bool(conn.execute(
+        "SELECT id FROM resumes WHERE id = ? AND user_id = ?",
+        (str(resume_id), user_id),
+    ).fetchone())
 
 
 def _should_notify(user: dict, pref_key: str) -> bool:
@@ -145,6 +187,14 @@ def handle_not_found(_err):
 # ─────────────────────────────────────────────────────────────────────────────
 # Static Frontend Routes
 # ─────────────────────────────────────────────────────────────────────────────
+@app.route("/signin")
+@app.route("/register")
+@app.route("/forgot-password")
+@app.route("/dashboard")
+@app.route("/app/<tab>")
+def serve_workspace_route(tab=None):
+    return send_from_directory(FRONTEND_DIR, "dashboard.html")
+
 @app.route("/")
 def serve_index():
     return send_from_directory(FRONTEND_DIR, "index.html")
@@ -481,6 +531,8 @@ def parse_route():
         return jsonify({"error": "No PDF file was uploaded.", "code": "NO_FILE"}), 400
     user = g.current_user
     file_obj = request.files["file"]
+    if not file_obj or not file_obj.filename:
+        return jsonify({"error": "Choose a PDF file to upload.", "code": "NO_FILE"}), 400
 
     try:
         parsed_data = extract_and_structure(file_obj)
@@ -516,6 +568,11 @@ def optimize_route():
         return jsonify({"error": "Valid resume data is required.", "code": "VALIDATION_ERROR"}), 400
     job_desc = data.get("job_description") or ""
     resume_id = data.get("resume_id")
+    if len(job_desc) > 20000:
+        return jsonify({"error": "Job description is too long (20,000 characters max).", "code": "VALIDATION_ERROR"}), 400
+    with db_session() as conn:
+        if not _owned_resume(conn, resume_id, user["id"]):
+            return jsonify({"error": "Resume not found.", "code": "NOT_FOUND"}), 404
 
     optimized_data = optimize_resume_content(parsed_resume, job_desc)
     with db_session() as conn:
@@ -536,6 +593,11 @@ def optimize_suggestions_route():
         return jsonify({"error": "Resume data object is required.", "code": "VALIDATION_ERROR"}), 400
     job_desc = data.get("job_description") or ""
     resume_id = data.get("resume_id")
+    if len(job_desc) > 20000:
+        return jsonify({"error": "Job description is too long (20,000 characters max).", "code": "VALIDATION_ERROR"}), 400
+    with db_session() as conn:
+        if not _owned_resume(conn, resume_id, user["id"]):
+            return jsonify({"error": "Resume not found.", "code": "NOT_FOUND"}), 404
 
     suggestions = generate_optimization_suggestions(resume_data, job_desc)
     with db_session() as conn:
@@ -572,8 +634,16 @@ def ai_assist_route():
     tone = (data.get("tone") or "executive").strip()
     resume_id = data.get("resume_id")
 
+    if not isinstance(text, str) or not text.strip() or len(text) > 12000:
+        return jsonify({"error": "Text must contain 1–12,000 characters.", "code": "VALIDATION_ERROR"}), 400
+    if len(section_type) > 80 or len(tone) > 80:
+        return jsonify({"error": "Section and tone values are too long.", "code": "VALIDATION_ERROR"}), 400
     if action not in ("rewrite", "shorten", "expand", "professional", "tone", "suggest"):
         return jsonify({"error": "Unsupported AI writing action.", "code": "VALIDATION_ERROR"}), 400
+
+    with db_session() as conn:
+        if not _owned_resume(conn, resume_id, user["id"]):
+            return jsonify({"error": "Resume not found.", "code": "NOT_FOUND"}), 404
 
     try:
         result = ai_writing_assist(action, text, section_type=section_type, tone=tone)
@@ -600,6 +670,11 @@ def analyze_route():
     job_title = (data.get("job_title") or "").strip()
     filename = data.get("filename") or "resume"
     resume_id = data.get("resume_id")
+    if not isinstance(data["resume_data"], dict) or len(job_desc) > 20000 or len(job_title) > 140:
+        return jsonify({"error": "Invalid resume data or oversized job description.", "code": "VALIDATION_ERROR"}), 400
+    with db_session() as conn:
+        if not _owned_resume(conn, resume_id, user["id"]):
+            return jsonify({"error": "Resume not found.", "code": "NOT_FOUND"}), 404
 
     match_results = calculate_match(data["resume_data"], job_desc, filename, job_title=job_title)
     ats_score = match_results.get("ats_score", match_results.get("score", 0))
@@ -677,6 +752,9 @@ def generate_route():
         return jsonify({"error": "Invalid resume payload.", "code": "VALIDATION_ERROR"}), 400
 
     resume_id = data.get("resume_id")
+    with db_session() as conn:
+        if not _owned_resume(conn, resume_id, user["id"]):
+            return jsonify({"error": "Resume not found.", "code": "NOT_FOUND"}), 404
     normalized = normalize_resume_schema(data)
     normalized["template"] = str(data.get("template") or "classic").lower()
     if normalized["template"] not in ALLOWED_TEMPLATES:
