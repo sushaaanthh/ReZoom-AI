@@ -66,8 +66,7 @@ def get_connection() -> PostgresConnection:
             "DATABASE_URL is not configured. Set it to the Supabase Transaction Pooler "
             "connection string (port 6543) in the backend environment."
         )
-    # Avoid parsing a secret-bearing URL here. Render Free is IPv4-only, so
-    # Supabase's Session Pooler hostname is required; direct DB host is IPv6-only.
+    # Avoid parsing a secret-bearing URL here. The Supabase Transaction Pooler is used for serverless connection handling.
     if ".pooler.supabase.com" not in _DATABASE_URL:
         raise RuntimeError(
             "DATABASE_URL must use the Supabase Transaction Pooler URI from the Connect panel "
