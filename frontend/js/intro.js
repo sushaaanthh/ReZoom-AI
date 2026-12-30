@@ -125,15 +125,66 @@ export function initOpeningIntro() {
     sessionStorage.setItem(SESSION_KEY, '1');
     document.removeEventListener('keydown', onEsc);
 
-    // Stage 2: Smooth dark-to-white transition (600ms normal, 220ms on Skip)
-    overlay.classList.add('rz-intro-white');
+    // Stage 2: Smooth dark-to-white transition. The final intro wordmark
+    // travels into the matching hero title so the brand reveal becomes one
+    // continuous element instead of fading out and appearing again.
     const toWhiteMs = fastSkip ? 220 : 620;
     const bridgeHoldMs = fastSkip ? 80 : 190;
+    const introWord = overlay.querySelector('.rz-brand-word');
+    const landingWord = document.querySelector('.hero-headline-main');
+    let morphClone = null;
+
+    if (introWord && landingWord && !fastSkip) {
+      const from = introWord.getBoundingClientRect();
+      const to = landingWord.getBoundingClientRect();
+      const fromStyle = getComputedStyle(introWord);
+      const toStyle = getComputedStyle(landingWord);
+      morphClone = introWord.cloneNode(true);
+      morphClone.setAttribute('aria-hidden', 'true');
+      Object.assign(morphClone.style, {
+        position: 'fixed',
+        left: `${from.left}px`,
+        top: `${from.top}px`,
+        width: `${from.width}px`,
+        height: `${from.height}px`,
+        margin: '0',
+        zIndex: '10002',
+        pointerEvents: 'none',
+        whiteSpace: 'nowrap',
+        fontFamily: toStyle.fontFamily,
+        fontSize: fromStyle.fontSize,
+        fontWeight: toStyle.fontWeight,
+        letterSpacing: toStyle.letterSpacing,
+        lineHeight: toStyle.lineHeight,
+        color: toStyle.color,
+        textAlign: 'left',
+        transformOrigin: 'top left',
+      });
+      overlay.appendChild(morphClone);
+      landingWord.style.visibility = 'hidden';
+      introWord.style.visibility = 'hidden';
+
+      const scaleX = to.width / Math.max(from.width, 1);
+      const scaleY = to.height / Math.max(from.height, 1);
+      const dx = to.left - from.left;
+      const dy = to.top - from.top;
+      morphClone.animate([
+        { transform: 'translate(0, 0) scale(1)', filter: 'blur(0px)', opacity: 1 },
+        { transform: `translate(${dx}px, ${dy}px) scale(${scaleX}, ${scaleY})`, filter: 'blur(0px)', opacity: 1 },
+      ], {
+        duration: 760,
+        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+        fill: 'forwards',
+      });
+    }
+
+    overlay.classList.add('rz-intro-white');
 
     setTimeout(() => {
-      // Establish the white bridge, then reveal the landing page underneath it.
-      // The overlay dissolves as the page's own staggered reveal begins, avoiding
-      // a blank white frame or a hard dark-to-white flash at the end.
+      // Reveal the actual hero wordmark precisely as the travelling wordmark
+      // arrives, then dissolve the remaining intro overlay.
+      if (landingWord) landingWord.style.visibility = '';
+      morphClone?.remove();
       showLandingImmediately();
       requestAnimationFrame(() => {
         overlay.classList.add('rz-intro-reveal');
