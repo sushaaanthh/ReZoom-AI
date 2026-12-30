@@ -151,6 +151,10 @@ def rate_limit(
                         f"rezoom:rl:{scope}:{identity}", max_requests, window_seconds
                     )
                     if not allowed:
+                        logger.warning(
+                            "Request rate limit exceeded",
+                            extra={"event": "rate_limit_exceeded", "scope": scope, "status_code": 429},
+                        )
                         return _rate_limited_response(retry_after)
 
                 if daily_limit:
@@ -165,6 +169,10 @@ def rate_limit(
                             86400,
                         )
                         if not allowed:
+                            logger.warning(
+                                "Daily AI quota exceeded",
+                                extra={"event": "daily_quota_exceeded", "scope": bucket, "status_code": 429},
+                            )
                             return _rate_limited_response(
                                 retry_after,
                                 "Your daily usage limit has been reached. Please try again later.",
