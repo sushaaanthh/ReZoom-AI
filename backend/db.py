@@ -3,7 +3,7 @@ PostgreSQL persistence layer for ReZoom AI.
 
 The application keeps its small SQLite-style DB API (qmark placeholders and
 row["column"] access) behind this adapter, while all production data lives in
-Supabase Postgres. Set DATABASE_URL to the Supabase Session Pooler URI.
+Supabase Postgres. Set DATABASE_URL to the Supabase Transaction Pooler URI for serverless hosting.
 """
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -70,8 +70,8 @@ def get_connection() -> PostgresConnection:
     # Supabase's Session Pooler hostname is required; direct DB host is IPv6-only.
     if ".pooler.supabase.com" not in _DATABASE_URL:
         raise RuntimeError(
-            "DATABASE_URL must use the Supabase Session Pooler URI from the Connect panel "
-            "(session mode, port 5432), not the direct database host."
+            "DATABASE_URL must use the Supabase Transaction Pooler URI from the Connect panel "
+            "(transaction mode, port 6543), not the direct database host."
         )
     # Log only non-secret connection metadata using libpq's own DSN parser.
     # This avoids URL-parser differences and never prints the password.
