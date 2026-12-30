@@ -53,6 +53,7 @@ const state = {
 document.addEventListener('DOMContentLoaded', async () => {
   window.addEventListener('popstate', () => {
     const path = window.location.pathname.replace(/\\/+$/, '') || '/';
+    if (!state.user) return;
     const tab = path.startsWith('/app/') ? path.slice('/app/'.length) : 'overview';
     if (NAV_ITEMS.some((item) => item.id === tab)) navigateTo(tab, { updateHistory: false });
   });
@@ -198,7 +199,10 @@ async function enterWorkspace(user) {
   await refreshNotifications();
 
   const params = new URLSearchParams(window.location.search);
-  const rawTab = (params.get('tab') || 'overview').toLowerCase();
+  const pathTab = window.location.pathname.startsWith('/app/')
+    ? window.location.pathname.slice('/app/'.length)
+    : '';
+  const rawTab = (params.get('tab') || pathTab || 'overview').toLowerCase();
   const mappedTab = TAB_ALIAS[rawTab] || rawTab;
   const tplParam = params.get('template');
 
