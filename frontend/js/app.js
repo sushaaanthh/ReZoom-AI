@@ -14,7 +14,7 @@ import {
   runStagedTask,
   showToast,
 } from './interactions.js';
-import { RESUME_TEMPLATES } from './templates.js';
+import { RESUME_TEMPLATES, renderTemplateThumbnail } from './templates.js';
 
 const NAV_ITEMS = [
   { id: 'overview', label: 'Overview', icon: ICONS.overview },
