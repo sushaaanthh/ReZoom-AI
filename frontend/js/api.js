@@ -32,12 +32,15 @@ export function resolveApiBase() {
 }
 
 export function getAuthToken() {
-  return localStorage.getItem(TOKEN_STORAGE_KEY) || '';
+  // Authentication is carried by the HttpOnly, Secure session cookie.
+  // Remove legacy localStorage bearer tokens so they cannot override the cookie.
+  localStorage.removeItem(TOKEN_STORAGE_KEY);
+  return '';
 }
 
-export function setAuthToken(token) {
-  if (token) localStorage.setItem(TOKEN_STORAGE_KEY, token);
-  else localStorage.removeItem(TOKEN_STORAGE_KEY);
+export function setAuthToken(_token) {
+  // Tokens are intentionally inaccessible to JavaScript.
+  localStorage.removeItem(TOKEN_STORAGE_KEY);
 }
 
 export class ApiError extends Error {
