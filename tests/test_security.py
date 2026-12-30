@@ -2,6 +2,9 @@
 import os
 import sys
 import unittest
+from io import BytesIO
+from unittest.mock import patch
+from werkzeug.datastructures import FileStorage
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -10,7 +13,9 @@ os.environ.setdefault("SECRET_KEY", "test-only-secret-key-that-is-long-enough-12
 os.environ.pop("VERCEL", None)
 
 from app import app, _owned_resume  # noqa: E402
-from rate_limiter import SlidingWindowLimiter  # noqa: E402
+from rate_limiter import SlidingWindowLimiter, rate_limit  # noqa: E402
+from services.parser import PDFValidationError, extract_pdf_text  # noqa: E402
+from flask import g  # noqa: E402
 
 
 class _FakeConnection:
@@ -45,7 +50,7 @@ class SecurityRegressionTests(unittest.TestCase):
         self.assertEqual(response.get_json()["code"], "VALIDATION_ERROR")
 
     def test_clean_routes_serve_workspace(self):
-        for path in ("/dashboard", "/signin", "/register", "/forgot-password", "/app/builder"):
+        for path in ("/dashboard", "/signin", "/register", "/forgot-password", "/app", "/app/builder"):
             with self.subTest(path=path):
                 response = self.client.get(path)
                 self.assertEqual(response.status_code, 200)
@@ -70,6 +75,32 @@ class SecurityRegressionTests(unittest.TestCase):
         limiter = SlidingWindowLimiter()
         self.assertTrue(limiter.check("test", 1, 60)[0])
         self.assertFalse(limiter.check("test", 1, 60)[0])
+
+    def test_pdf_upload_rejects_non_pdf_content_and_path_like_names(self):
+        upload = FileStorage(stream=BytesIO(b"not a PDF"), filename="../../unsafe.pdf")
+        with self.assertRaises(PDFValidationError):
+            extract_pdf_text(upload)
+
+    def test_daily_quota_uses_network_and_authenticated_identity(self):
+        observed = []
+
+        def fake_check(key, _limit, _window):
+            observed.append(key)
+            return True, 60
+
+        @rate_limit(max_requests=10, daily_limit=2, daily_scope="test_daily")
+        def protected():
+            return "ok"
+
+        with app.test_request_context("/api/test", headers={"X-Real-IP": "203.0.113.10"}):
+            g.current_user = {"id": "user-123"}
+            with patch("rate_limiter._check", side_effect=fake_check):
+                self.assertEqual(protected(), "ok")
+
+        quota_keys = [key for key in observed if "rezoom:quota:test_daily" in key]
+        self.assertEqual(len(quota_keys), 2)
+        self.assertTrue(any(":ip:" in key for key in quota_keys))
+        self.assertTrue(any(":user:" in key for key in quota_keys))
 
 
 if __name__ == "__main__":
