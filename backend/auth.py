@@ -171,7 +171,7 @@ def register():
     if not EMAIL_RE.match(email):
         return jsonify({"error": "Please enter a valid email address.", "code": "VALIDATION_ERROR"}), 400
     if len(password) < 12 or len(password) > 128:
-        return jsonify({"error": "Password must be at least 8 characters long.", "code": "VALIDATION_ERROR"}), 400
+        return jsonify({"error": "Password must be between 12 and 128 characters.", "code": "VALIDATION_ERROR"}), 400
 
     now = utc_now_iso()
     user_id = str(uuid.uuid4())
@@ -221,8 +221,8 @@ def login():
     email = (data.get("email") or "").strip().lower()
     password = data.get("password") or ""
 
-    if not email or not password:
-        return jsonify({"error": "Email and password are required.", "code": "VALIDATION_ERROR"}), 400
+    if not email or not password or len(password) > 128:
+        return jsonify({"error": "Email and a password of at most 128 characters are required.", "code": "VALIDATION_ERROR"}), 400
 
     with db_session() as conn:
         row = conn.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
@@ -471,10 +471,10 @@ def update_profile():
             return jsonify({"error": "That email address is already in use.", "code": "EMAIL_EXISTS"}), 409
 
         if user["is_guest"] and email != user["email"]:
-            if len(password_for_upgrade) < 8:
+            if len(password_for_upgrade) < 12 or len(password_for_upgrade) > 128:
                 return jsonify(
                     {
-                        "error": "To convert a guest workspace into a permanent account, provide a password (8+ chars).",
+                        "error": "To convert a guest workspace into a permanent account, provide a password (12–128 chars).",
                         "code": "PASSWORD_REQUIRED",
                     }
                 ), 400
@@ -508,7 +508,7 @@ def change_password():
     new_pw = data.get("new_password") or ""
 
     if len(new_pw) < 12 or len(new_pw) > 128:
-        return jsonify({"error": "New password must be at least 8 characters.", "code": "VALIDATION_ERROR"}), 400
+        return jsonify({"error": "New password must be between 12 and 128 characters.", "code": "VALIDATION_ERROR"}), 400
 
     with db_session() as conn:
         row = conn.execute("SELECT * FROM users WHERE id = ?", (user["id"],)).fetchone()
