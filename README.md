@@ -2,7 +2,7 @@
 
 **Build better resumes. Find better opportunities.**
 
-ReZoom AI is an AI-assisted resume workspace for creating, improving, and tailoring resumes to specific roles. It combines a structured resume editor, reusable templates, resume import, AI writing suggestions, ATS-style analysis, job-description matching, version history, and document exports.
+ReZoom AI is an AI-assisted resume workspace for creating, improving, and tailoring resumes to specific roles. It combines a structured resume editor, reusable templates, resume import, AI writing suggestions, ATS-style analysis, job-description matching, and version history.
 
 - **Live application:** https://re-zoom-ai.vercel.app
 
@@ -33,7 +33,7 @@ ReZoom AI is an AI-assisted resume workspace for creating, improving, and tailor
 ### Account and exports
 - Register, sign in, or start a guest workspace.
 - Manage profile details and preferences.
-- Export resumes as PDF or Word documents.
+- Save a resume as PDF using your browser's Print dialog (choose **Save as PDF**). DOCX export is not currently available.
 - View saved resume versions, activity, and notifications.
 - Export account data and manage password-reset flows (email delivery requires SMTP configuration).
 
@@ -47,7 +47,7 @@ ReZoom AI is an AI-assisted resume workspace for creating, improving, and tailor
 | Backend | Python 3.11, Flask, Gunicorn |
 | AI | Groq API (configurable Groq chat model) |
 | PDF parsing | PyPDF2 |
-| Document generation | PDF/LaTeX and DOCX export services |
+| Document output | Browser print-to-PDF; no server-side DOCX export |
 | Deployment | Vercel (Flask application and frontend) |
 
 The Flask application is deployed on Vercel. It uses Supabase PostgreSQL through `DATABASE_URL`. The production connection should use the Supabase Transaction Pooler URI (port 6543) with SSL enabled.
@@ -205,6 +205,12 @@ The limiter applies IP and authenticated-user limits, account-identifier limits 
 
 The `rate_limit_buckets` and `auth_sessions` tables are private to the backend database connection and have row-level security enabled. Expired rate-limit counters, sessions, and reset records are opportunistically cleaned up. The application does not configure Supabase's plan-level backups: verify that automated backups/PITR are enabled for the project and periodically test a restore.
 ---
+
+## Public beta
+
+ReZoom AI is free to try during this public beta. AI features are rate-limited to protect shared capacity; repeated requests may return HTTP `429` with a retry delay. There is no paid plan or unlimited-use promise. Please report bugs and share feedback through [GitHub Issues](https://github.com/sushaaanthh/ReZoom-AI/issues).
+
+The landing-page preview uses fictional demonstration content so visitors can explore template styles before creating an account. Replace it with your own details before exporting.
 
 ## Responsible use
 
