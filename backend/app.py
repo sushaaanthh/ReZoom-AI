@@ -466,7 +466,7 @@ def restore_version(resume_id: str, version_id: str):
 @app.route("/parse", methods=["POST"])
 @app.route("/api/parse", methods=["POST"])
 @require_auth
-@rate_limit(max_requests=20, window_seconds=60, scope="parse")
+@rate_limit(max_requests=5, window_seconds=60, scope="parse", daily_limit=20, daily_scope="ai_daily")
 def parse_route():
     if "file" not in request.files:
         return jsonify({"error": "No PDF file was uploaded.", "code": "NO_FILE"}), 400
@@ -498,7 +498,7 @@ def parse_route():
 @app.route("/optimize", methods=["POST"])
 @app.route("/api/optimize", methods=["POST"])
 @require_auth
-@rate_limit(max_requests=20, window_seconds=60, scope="optimize")
+@rate_limit(max_requests=5, window_seconds=60, scope="optimize", daily_limit=20, daily_scope="ai_daily")
 def optimize_route():
     user = g.current_user
     data = request.get_json(silent=True) or {}
@@ -518,7 +518,7 @@ def optimize_route():
 
 @app.route("/api/optimize/suggestions", methods=["POST"])
 @require_auth
-@rate_limit(max_requests=20, window_seconds=60, scope="optimize_suggestions")
+@rate_limit(max_requests=10, window_seconds=60, scope="optimize_suggestions", daily_limit=30, daily_scope="ai_daily")
 def optimize_suggestions_route():
     user = g.current_user
     data = request.get_json(silent=True) or {}
@@ -553,7 +553,7 @@ def optimize_suggestions_route():
 
 @app.route("/api/ai/assist", methods=["POST"])
 @require_auth
-@rate_limit(max_requests=30, window_seconds=60, scope="ai_assist")
+@rate_limit(max_requests=10, window_seconds=60, scope="ai_assist", daily_limit=30, daily_scope="ai_daily")
 def ai_assist_route():
     user = g.current_user
     data = request.get_json(silent=True) or {}
@@ -580,7 +580,7 @@ def ai_assist_route():
 @app.route("/analyze", methods=["POST"])
 @app.route("/api/analyze", methods=["POST"])
 @require_auth
-@rate_limit(max_requests=25, window_seconds=60, scope="analyze")
+@rate_limit(max_requests=5, window_seconds=60, scope="analyze", daily_limit=30, daily_scope="ai_daily")
 def analyze_route():
     user = g.current_user
     data = request.get_json(silent=True) or {}
@@ -660,7 +660,7 @@ def analyze_route():
 @app.route("/generate", methods=["POST"])
 @app.route("/api/generate", methods=["POST"])
 @require_auth
-@rate_limit(max_requests=25, window_seconds=60, scope="generate_pdf")
+@rate_limit(max_requests=10, window_seconds=60, scope="generate_pdf")
 def generate_route():
     user = g.current_user
     data = request.get_json(silent=True) or {}
@@ -699,7 +699,7 @@ def generate_route():
 
 @app.route("/api/export/docx", methods=["POST"])
 @require_auth
-@rate_limit(max_requests=25, window_seconds=60, scope="generate_docx")
+@rate_limit(max_requests=10, window_seconds=60, scope="generate_docx")
 def export_docx_route():
     user = g.current_user
     data = request.get_json(silent=True) or {}
