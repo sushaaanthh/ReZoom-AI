@@ -39,7 +39,7 @@ export function renderOptimizerView(root, { resumes, activeResumeId, onResumeUpd
   root.innerHTML = `
     <div class="mb-4">
       <span class="section-index">AI OPTIMIZER</span>
-      <h2 class="font-display" style="font-size:2.4rem;">Truthful Bullet &amp; Summary Optimization</h2>
+      <h2 class="font-display" style="font-size:2.4rem;">Your Resume's TRUTH NUKE</h2>
       <p class="text-secondary text-sm">Review actionable suggestions line by line. Your resume is only updated when you accept suggestions.</p>
     </div>
 
