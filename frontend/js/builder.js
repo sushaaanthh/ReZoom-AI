@@ -1043,7 +1043,7 @@ export class ResumeBuilderController {
           stages: ['Preparing structured content', 'Formatting Word document'],
           onRetry: run,
           taskFn: (signal) =>
-            api.generateDOCX({ ...this.data, resume_id: this.activeResume?.id }, signal),
+            api.generateDOCX({ ...this.data, template: this.template, resume_id: this.activeResume?.id }, signal),
         }).then((url) => {
           if (!url) return;
           triggerBlobDownload(url, `${(this.title || 'ReZoom_Resume').replace(/\s+/g, '_')}.docx`);
