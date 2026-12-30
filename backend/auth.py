@@ -144,7 +144,7 @@ def _auth_response(user: dict, token: str, status: int = 200):
 
 
 @auth_bp.route("/api/auth/register", methods=["POST"])
-@rate_limit(max_requests=15, window_seconds=60, scope="auth_register")
+@rate_limit(max_requests=5, window_seconds=600, scope="auth_register", identity_field="email")
 def register():
     data = request.get_json(silent=True) or {}
     name = (data.get("name") or "").strip()
@@ -198,7 +198,7 @@ def register():
 
 
 @auth_bp.route("/api/auth/login", methods=["POST"])
-@rate_limit(max_requests=20, window_seconds=60, scope="auth_login")
+@rate_limit(max_requests=10, window_seconds=300, scope="auth_login", identity_field="email")
 def login():
     data = request.get_json(silent=True) or {}
     email = (data.get("email") or "").strip().lower()
@@ -218,7 +218,7 @@ def login():
 
 
 @auth_bp.route("/api/auth/guest", methods=["POST"])
-@rate_limit(max_requests=20, window_seconds=60, scope="auth_guest")
+@rate_limit(max_requests=10, window_seconds=300, scope="auth_guest")
 def guest_session():
     """Provision a real isolated guest workspace in SQLite without fabricated metrics."""
     user_id = str(uuid.uuid4())
@@ -300,7 +300,7 @@ def _send_reset_email(recipient: str, reset_token: str) -> bool:
 
 
 @auth_bp.route("/api/auth/forgot-password", methods=["POST"])
-@rate_limit(max_requests=10, window_seconds=300, scope="auth_forgot")
+@rate_limit(max_requests=3, window_seconds=900, scope="auth_forgot", identity_field="email")
 def forgot_password():
     data = request.get_json(silent=True) or {}
     email = (data.get("email") or "").strip().lower()
@@ -376,7 +376,7 @@ def forgot_password():
 
 
 @auth_bp.route("/api/auth/reset-password", methods=["POST"])
-@rate_limit(max_requests=15, window_seconds=300, scope="auth_reset")
+@rate_limit(max_requests=5, window_seconds=900, scope="auth_reset")
 def reset_password():
     data = request.get_json(silent=True) or {}
     raw_token = (data.get("token") or "").strip()
