@@ -202,6 +202,13 @@ export function initOpeningIntro() {
   document.addEventListener('keydown', onEsc);
   overlay.querySelector('#rz-intro-skip-btn').addEventListener('click', () => runWhiteBridgeAndReveal(true));
 
+  // Release the entrance keyframes before the first scene change so the
+  // paper can continue responding to the scene choreography.
+  schedule(1120, () => {
+    const paperActor = overlay.querySelector('.rz-paper-actor');
+    if (paperActor) paperActor.style.animation = 'none';
+  });
+
   // Stage 1: Existing 5-scene timeline preserved
   schedule(1200, () => {
     overlay.dataset.scene = '2';
