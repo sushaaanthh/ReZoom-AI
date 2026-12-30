@@ -197,11 +197,14 @@ export function initOpeningIntro() {
           easing: 'ease-out',
           fill: 'forwards',
         });
-        setTimeout(() => morphClone.remove(), 280);
+        setTimeout(() => {
+          morphClone.remove();
+          overlay.remove();
+        }, 280);
       } else {
         morphClone?.remove();
+        overlay.remove();
       }
-      overlay.remove();
     }, fastSkip ? 260 : morphDuration + 180);
   };
 
