@@ -146,16 +146,6 @@ export const api = {
   aiAssist: (payload, signal) => request('/api/ai/assist', { method: 'POST', body: payload, signal }),
   analyzeMatch: (payload, signal) => request('/api/analyze', { method: 'POST', body: payload, signal }),
 
-  // Exports
-  generatePDF: async (payload, signal) => {
-    const blob = await request('/api/generate', { method: 'POST', body: payload, signal });
-    return window.URL.createObjectURL(blob);
-  },
-  generateDOCX: async (payload, signal) => {
-    const blob = await request('/api/export/docx', { method: 'POST', body: payload, signal });
-    return window.URL.createObjectURL(blob);
-  },
-
   // Analytics, Analyses History & Notifications
   analytics: () => request('/api/analytics'),
   listAnalyses: () => request('/api/analyses'),
