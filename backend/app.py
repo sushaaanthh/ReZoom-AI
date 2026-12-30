@@ -3,7 +3,6 @@ ReZoom AI — Flask Application & API Server
 """
 
 from collections import Counter
-from io import BytesIO
 import json
 import threading
 import logging
@@ -11,7 +10,7 @@ import os
 import tempfile
 import uuid
 
-from flask import Flask, g, jsonify, request, send_file, send_from_directory
+from flask import Flask, g, jsonify, request, send_from_directory
 from werkzeug.exceptions import HTTPException
 from flask_cors import CORS
 
@@ -35,8 +34,6 @@ from db import (
 )
 from rate_limiter import rate_limit
 from services.ai_client import AIServiceError, check_ai_health
-from services.docx_export import generate_docx_bytes
-from services.latex import generate_latex_bytes, is_pdflatex_available
 from services.matcher import calculate_match
 from services.optimizer import (
     ai_writing_assist,
@@ -767,89 +764,6 @@ def analyze_route():
     match_results["analysis_id"] = analysis_id
     match_results["created_at"] = now
     return jsonify(match_results)
-
-
-@app.route("/generate", methods=["POST"])
-@app.route("/api/generate", methods=["POST"])
-@require_auth
-@rate_limit(max_requests=10, window_seconds=60, scope="generate_pdf")
-def generate_route():
-    user = g.current_user
-    data = request.get_json(silent=True) or {}
-    if not isinstance(data, dict):
-        return jsonify({"error": "Invalid resume payload.", "code": "VALIDATION_ERROR"}), 400
-
-    resume_id = data.get("resume_id")
-    with db_session() as conn:
-        if not _owned_resume(conn, resume_id, user["id"]):
-            return jsonify({"error": "Resume not found.", "code": "NOT_FOUND"}), 404
-    normalized = normalize_resume_schema(data)
-    normalized["template"] = str(data.get("template") or "classic").lower()
-    if normalized["template"] not in ALLOWED_TEMPLATES:
-        normalized["template"] = "classic"
-
-    pdf_bytes, engine = generate_latex_bytes(normalized)
-    safe_title = "".join(c for c in (normalized.get("name") or "ReZoom_Resume") if c.isalnum() or c in (" ", "_", "-")).strip().replace(" ", "_") or "ReZoom_Resume"
-
-    with db_session() as conn:
-        log_activity(conn, user["id"], "pdf_exported", resume_id=resume_id, metadata={"template": normalized["template"], "engine": engine})
-        if _should_notify(user, "resume_generated"):
-            create_notification(
-                conn,
-                user["id"],
-                "success",
-                "PDF Export Ready",
-                f"Generated {safe_title}.pdf using the {normalized['template'].title()} template.",
-            )
-
-    resp = send_file(
-        BytesIO(pdf_bytes),
-        as_attachment=True,
-        download_name=f"{safe_title}.pdf",
-        mimetype="application/pdf",
-    )
-    resp.headers["X-PDF-Engine"] = engine
-    return resp
-
-
-@app.route("/api/export/docx", methods=["POST"])
-@require_auth
-@rate_limit(max_requests=10, window_seconds=60, scope="generate_docx")
-def export_docx_route():
-    user = g.current_user
-    data = request.get_json(silent=True) or {}
-    if not isinstance(data, dict):
-        return jsonify({"error": "Invalid resume payload.", "code": "VALIDATION_ERROR"}), 400
-
-    resume_id = data.get("resume_id")
-    with db_session() as conn:
-        if not _owned_resume(conn, resume_id, user["id"]):
-            return jsonify({"error": "Resume not found.", "code": "NOT_FOUND"}), 404
-
-    normalized = normalize_resume_schema(data)
-    normalized["template"] = str(data.get("template") or "classic").strip().lower()
-    if normalized["template"] not in ALLOWED_TEMPLATES:
-        normalized["template"] = "classic"
-    docx_bytes = generate_docx_bytes(normalized)
-    safe_title = "".join(c for c in (normalized.get("name") or "ReZoom_Resume") if c.isalnum() or c in (" ", "_", "-")).strip().replace(" ", "_") or "ReZoom_Resume"
-
-    with db_session() as conn:
-        log_activity(conn, user["id"], "docx_exported", resume_id=resume_id, metadata={"title": safe_title})
-        if _should_notify(user, "resume_generated"):
-            create_notification(
-                conn,
-                user["id"],
-                "success",
-                "DOCX Export Ready",
-                f"Generated {safe_title}.docx.",
-            )
-
-    return send_file(
-        BytesIO(docx_bytes),
-        as_attachment=True,
-        download_name=f"{safe_title}.docx",
-        mimetype="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-    )
 
 
 # ─────────────────────────────────────────────────────────────────────────────
