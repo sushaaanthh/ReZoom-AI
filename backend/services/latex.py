@@ -76,6 +76,7 @@ def _generate_fallback_pdf(data: dict) -> bytes:
     is unavailable or fails on a host environment.
     """
     lines: list[tuple[str, bool]] = []  # (text, is_heading)
+    template = str(data.get("template") or "classic").strip().lower()
 
     name = (data.get("name") or "Untitled Resume").strip()
     lines.append((name.upper(), True))
@@ -170,8 +171,9 @@ def _generate_fallback_pdf(data: dict) -> bytes:
                         c_lines.append(item["description"])
             add_section(custom["title"], c_lines)
 
-    # Paginate into 48 lines per page
-    pages = [lines[i : i + 48] for i in range(0, max(1, len(lines)), 48)]
+    # Paginate using the selected template's density and visual treatment.
+    page_capacity = 54 if template == "technical" else 48 if template in {"modern", "creative"} else 46 if template == "executive" else 44 if template == "minimal" else 48
+    pages = [lines[i : i + page_capacity] for i in range(0, max(1, len(lines)), page_capacity)]
     objects: list[bytes] = []
 
     # 1: Catalog, 2: Pages, 3: Font Regular, 4: Font Bold
@@ -192,15 +194,30 @@ def _generate_fallback_pdf(data: dict) -> bytes:
     objects.append(b"4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>\nendobj\n")
 
     for pid, cid, page_lines in zip(page_ids, content_ids, pages):
-        stream_cmds = ["BT"]
-        y = 790
-        for txt, is_head in page_lines:
+        stream_cmds = []
+        # Template-specific page frame, alignment, spacing and accent rule.
+        left = 38 if template in {"modern", "creative"} else 43 if template == "technical" else 52 if template == "minimal" else 50
+        right = 557
+        if template == "creative":
+            stream_cmds.extend(["0.04 0.04 0.04 rg", "0 0 178 842 re f", "1 1 1 rg"])
+        if template == "executive":
+            stream_cmds.extend(["0.04 0.04 0.04 RG", "2.5 w", "50 806 m 545 806 l S"])
+        if template in {"modern", "executive", "technical", "creative"}:
+            stream_cmds.extend(["1 0.35 0.12 RG", "1.1 w", f"{left} 795 m {right} 795 l S"])
+        stream_cmds.append("BT")
+        y = 775 if template == "executive" else 782
+        for index, (txt, is_head) in enumerate(page_lines):
             font = "/F2" if is_head else "/F1"
-            size = 12 if is_head else 10
+            size = (15 if template == "executive" else 13 if template == "creative" else 12) if is_head else (9 if template == "technical" else 10)
+            x = left + (145 if template == "creative" else 0)
+            if index == 0 and template == "classic":
+                x = 190
+            elif index == 0 and template in {"minimal", "modern", "executive", "technical"}:
+                x = left
             stream_cmds.append(f"{font} {size} Tf")
-            stream_cmds.append(f"1 0 0 1 50 {y} Tm")
+            stream_cmds.append(f"1 0 0 1 {x} {y} Tm")
             stream_cmds.append(f"({_pdf_escape(txt)}) Tj")
-            y -= 15
+            y -= (13 if template == "technical" else 14 if template == "minimal" else 15)
         stream_cmds.append("ET")
         stream_bytes = "\n".join(stream_cmds).encode("latin-1", errors="replace")
 
