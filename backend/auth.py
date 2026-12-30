@@ -229,6 +229,7 @@ def login():
         stored_hash = row["password_hash"] if row else _DUMMY_PASSWORD_HASH
         password_ok = check_password_hash(stored_hash, password)
         if not row or not password_ok:
+            logger.warning("Authentication failed", extra={"event": "authentication_failed"})
             return jsonify({"error": "Invalid email or password.", "code": "INVALID_CREDENTIALS"}), 401
         user = _serialize_user(row)
 
@@ -420,6 +421,7 @@ def reset_password():
         ).fetchone()
 
         if not row or row["expires_at"] < now_iso:
+            logger.warning("Password reset token rejected", extra={"event": "password_reset_rejected"})
             return jsonify({"error": "Reset token is invalid or has expired.", "code": "INVALID_TOKEN"}), 400
 
         conn.execute(
