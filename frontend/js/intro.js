@@ -125,16 +125,14 @@ export function initOpeningIntro() {
     sessionStorage.setItem(SESSION_KEY, '1');
     document.removeEventListener('keydown', onEsc);
 
-    // Stage 2: Smooth dark-to-white transition. The final intro wordmark
-    // travels into the matching hero title so the brand reveal becomes one
-    // continuous element instead of fading out and appearing again.
-    const toWhiteMs = fastSkip ? 220 : 620;
-    const bridgeHoldMs = fastSkip ? 80 : 190;
     const introWord = overlay.querySelector('.rz-brand-word');
     const landingWord = document.querySelector('.hero-headline-main');
     let morphClone = null;
-    const morphDuration = fastSkip ? 0 : 1350;
+    const morphDuration = fastSkip ? 0 : 1550;
 
+    // Prepare the destination before the paper/brand layer begins to leave.
+    // The rest of the landing page can emerge beneath the intro; only the
+    // headline is held back for the travelling wordmark.
     if (introWord && landingWord && !fastSkip) {
       const from = introWord.getBoundingClientRect();
       const to = landingWord.getBoundingClientRect();
@@ -160,6 +158,7 @@ export function initOpeningIntro() {
         color: toStyle.color,
         textAlign: 'left',
         transformOrigin: 'top left',
+        willChange: 'transform',
       });
       overlay.appendChild(morphClone);
       landingWord.style.visibility = 'hidden';
@@ -170,38 +169,31 @@ export function initOpeningIntro() {
       const dx = to.left - from.left;
       const dy = to.top - from.top;
       morphClone.animate([
-        { transform: 'translate(0, 0) scale(1)', filter: 'blur(0px)', opacity: 1 },
-        { transform: `translate(${dx}px, ${dy}px) scale(${scaleX}, ${scaleY})`, filter: 'blur(0px)', opacity: 1 },
+        { transform: 'translate3d(0, 0, 0) scale(1)', opacity: 1 },
+        { transform: `translate3d(${dx}px, ${dy}px, 0) scale(${scaleX}, ${scaleY})`, opacity: 1 },
       ], {
         duration: morphDuration,
-        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+        easing: 'cubic-bezier(0.18, 0.72, 0.18, 1)',
         fill: 'forwards',
       });
     }
 
-    overlay.classList.add('rz-intro-white');
+    // Cross-dissolve the paper scene directly into the real landing page.
+    // No full-screen white flash and no second hero-heading entrance.
+    showLandingImmediately();
+    overlay.classList.add('rz-intro-exit');
 
     setTimeout(() => {
-      // Reveal the actual hero wordmark precisely as the travelling wordmark
-      // arrives, then dissolve the remaining intro overlay.
-      if (landingWord) {
-        landingWord.style.visibility = '';
-        if (morphClone) {
-          // The wordmark has already arrived: reveal it in place without replaying
-          // the hero's usual blur, fade, or upward entrance animation.
-          landingWord.style.opacity = '1';
-          landingWord.style.transform = 'none';
-          landingWord.style.filter = 'none';
-          landingWord.style.transition = 'none';
-        }
+      if (landingWord && morphClone) {
+        landingWord.style.visibility = 'visible';
+        landingWord.style.opacity = '1';
+        landingWord.style.transform = 'none';
+        landingWord.style.filter = 'none';
+        landingWord.style.transition = 'none';
       }
       morphClone?.remove();
-      showLandingImmediately();
-      requestAnimationFrame(() => {
-        overlay.classList.add('rz-intro-reveal');
-        setTimeout(() => overlay.remove(), 840);
-      });
-    }, Math.max(toWhiteMs + bridgeHoldMs, morphDuration + 100));
+      overlay.remove();
+    }, fastSkip ? 260 : morphDuration + 180);
   };
 
   const onEsc = (e) => {
@@ -211,26 +203,26 @@ export function initOpeningIntro() {
   overlay.querySelector('#rz-intro-skip-btn').addEventListener('click', () => runWhiteBridgeAndReveal(true));
 
   // Stage 1: Existing 5-scene timeline preserved
-  schedule(950, () => {
+  schedule(1200, () => {
     overlay.dataset.scene = '2';
     caption.textContent = 'RESTRUCTURING HIERARCHY';
   });
-  schedule(2150, () => {
+  schedule(2400, () => {
     overlay.dataset.scene = '3';
     caption.textContent = 'PRECISION FORMATTING APPLIED';
   });
-  schedule(3400, () => {
+  schedule(3650, () => {
     overlay.dataset.scene = '4';
     caption.textContent = 'ATS-READY PRESENTATION';
   });
-  schedule(4050, () => {
+  schedule(4300, () => {
     overlay.dataset.scene = '5';
     caption.textContent = '';
   });
-  schedule(4950, () => runWhiteBridgeAndReveal(false));
+  schedule(5200, () => runWhiteBridgeAndReveal(false));
 
   // Hard safety unlock
-  schedule(7600, () => {
+  schedule(7900, () => {
     if (!transitioning) runWhiteBridgeAndReveal(true);
   });
 }
