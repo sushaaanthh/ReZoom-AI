@@ -212,10 +212,10 @@ def register():
     return _auth_response(_serialize_user(row), token, status=201)
 
 
-@auth_bp.route("/api/auth/login", methods=["POST"])
-@rate_limit(max_requests=10, window_seconds=300, scope="auth_login", identity_field="email")
 _DUMMY_PASSWORD_HASH = generate_password_hash("rezoom-invalid-login-timing-sentinel")
 
+@auth_bp.route("/api/auth/login", methods=["POST"])
+@rate_limit(max_requests=10, window_seconds=300, scope="auth_login", identity_field="email")
 def login():
     data = request.get_json(silent=True) or {}
     email = (data.get("email") or "").strip().lower()
