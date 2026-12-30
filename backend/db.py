@@ -3,7 +3,7 @@ PostgreSQL persistence layer for ReZoom AI.
 
 The application keeps its small SQLite-style DB API (qmark placeholders and
 row["column"] access) behind this adapter, while all production data lives in
-Supabase Postgres. Set DATABASE_URL to the Supabase Transaction Pooler URI (port 6543) for production hosting.
+Supabase Postgres. Set DATABASE_URL to the Supabase pooler URI for production hosting.
 """
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -91,10 +91,11 @@ def get_connection() -> PostgresConnection:
 
     raw = psycopg2.connect(
         _DATABASE_URL,
-        connect_timeout=10,
+        connect_timeout=5,
         sslmode="require",
         cursor_factory=RealDictCursor,
         application_name="rezoom-ai",
+        options="-c statement_timeout=15000 -c idle_in_transaction_session_timeout=10000",
     )
     return PostgresConnection(raw)
 
@@ -137,6 +138,18 @@ def init_db() -> None:
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS auth_sessions (
+                id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                expires_at TIMESTAMPTZ NOT NULL,
+                revoked_at TIMESTAMPTZ,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            );
+            CREATE INDEX IF NOT EXISTS idx_auth_sessions_user
+                ON auth_sessions(user_id, expires_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_auth_sessions_expiry
+                ON auth_sessions(expires_at);
 
             CREATE TABLE IF NOT EXISTS password_resets (
                 id TEXT PRIMARY KEY,
