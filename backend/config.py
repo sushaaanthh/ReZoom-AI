@@ -3,8 +3,10 @@ Centralized configuration and logging setup for ReZoom AI backend.
 """
 
 import logging
+import json
 import os
 import secrets
+from datetime import datetime, timezone
 from dotenv import load_dotenv
 
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
@@ -48,15 +50,31 @@ ALLOWED_TEMPLATES = {
 }
 
 
+class JsonLogFormatter(logging.Formatter):
+    """Emit structured logs without request bodies, credentials, or personal data."""
+    def format(self, record):
+        payload = {
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "level": record.levelname,
+            "logger": record.name,
+            "message": record.getMessage(),
+        }
+        for key in ("event", "request_id", "scope", "status_code"):
+            value = getattr(record, key, None)
+            if value is not None:
+                payload[key] = value
+        if record.exc_info:
+            payload["exception"] = self.formatException(record.exc_info)
+        return json.dumps(payload, ensure_ascii=False, default=str)
+
+
 def configure_logging() -> logging.Logger:
-    """Configure application logging without leaking secrets."""
+    """Configure structured application logging without leaking secrets."""
     level_name = os.getenv("LOG_LEVEL", "INFO").upper()
     level = getattr(logging, level_name, logging.INFO)
-    logging.basicConfig(
-        level=level,
-        format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
-    )
-    # Suppress overly verbose third-party HTTP logs that could include headers
+    handler = logging.StreamHandler()
+    handler.setFormatter(JsonLogFormatter())
+    logging.basicConfig(level=level, handlers=[handler], force=True)
     logging.getLogger("httpx").setLevel(logging.WARNING)
     logging.getLogger("httpcore").setLevel(logging.WARNING)
     return logging.getLogger("rezoom")
