@@ -5,6 +5,7 @@ Handles validation, safe PyPDF2 extraction, scanned-PDF detection, and LLM struc
 
 from io import BytesIO
 import logging
+import os
 import PyPDF2
 
 from config import MAX_UPLOAD_BYTES
@@ -188,7 +189,8 @@ def normalize_resume_schema(raw: dict) -> dict:
 
 
 def extract_pdf_text(file_storage) -> str:
-    filename = (getattr(file_storage, "filename", "") or "").strip()
+    raw_filename = (getattr(file_storage, "filename", "") or "").strip()
+    filename = os.path.basename(raw_filename.replace("\\", "/"))
     if not filename:
         raise PDFValidationError("No PDF file was selected.", code="NO_FILE")
     if not filename.lower().endswith(".pdf"):
@@ -204,7 +206,7 @@ def extract_pdf_text(file_storage) -> str:
         raise PDFValidationError("The uploaded file does not appear to be a valid PDF document.", code="INVALID_PDF_HEADER")
 
     try:
-        pdf_reader = PyPDF2.PdfReader(BytesIO(file_bytes))
+        pdf_reader = PyPDF2.PdfReader(BytesIO(file_bytes), strict=True)
     except Exception as exc:
         logger.warning("PyPDF2 failed to open PDF '%s': %s", filename, type(exc).__name__)
         raise PDFValidationError("Could not read this PDF file. It may be corrupted.", code="CORRUPT_PDF") from exc
