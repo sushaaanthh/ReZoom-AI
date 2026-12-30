@@ -161,7 +161,7 @@ def ai_writing_assist(action: str, text: str, section_type: str = "summary", ton
 
     instructions = {
         "rewrite": "Rewrite this text for sharper impact, stronger action verbs, and ATS clarity while keeping every fact accurate.",
-        "shorten": "Condense this text by ~30-40% without losing key technical or measurable facts.",
+        "shorten": "Shorten the original text substantially (about 30-40% fewer words). Return a concise version, not an explanation. Preserve every important fact, skill, result, and technical term. Remove repetition, filler, and unnecessary wording. Do not expand or add new information.",
         "expand": "Elaborate slightly on clarity and professional framing using ONLY the information provided (use [X] placeholders if prompting for outcomes; never invent facts).",
         "professional": "Elevate phrasing to crisp, executive-ready professional language without buzzword fluff.",
         "tone": f"Adjust the writing voice to a {tone} tone while maintaining truthfulness and conciseness.",
@@ -189,8 +189,8 @@ Rules:
     raw = chat_json(
         system_prompt="You are a careful resume writing assistant. Output ONLY valid JSON. Never fabricate facts.",
         user_prompt=prompt,
-        temperature=0.2,
-        max_tokens=1024,
+        temperature=0.1 if action == "shorten" else 0.2,
+        max_tokens=1400,
     )
     return {
         "action": action,
