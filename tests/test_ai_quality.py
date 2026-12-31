@@ -8,7 +8,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 
 from services.matcher import _estimate_experience_years, _experience_score  # noqa: E402
-from services.optimizer import generate_optimization_suggestions  # noqa: E402
+from services.optimizer import ai_writing_assist, generate_optimization_suggestions  # noqa: E402
+from services.ai_client import AIServiceError  # noqa: E402
 
 
 class ExperienceEstimateTests(unittest.TestCase):
@@ -88,6 +89,48 @@ class OptimizerGroundingTests(unittest.TestCase):
         suggestion = result["bullet_suggestions"][0]
         self.assertEqual(suggestion["company"], "Example Studio")
         self.assertEqual(suggestion["original"], "Built a responsive dashboard")
+
+
+class ShortenAssistTests(unittest.TestCase):
+    def test_shorten_uses_a_concise_nonempty_suggestion(self):
+        model_result = {
+            "suggested_text": "Builds accessible web products using Python and React.",
+            "alternatives": [],
+            "notes": "Removed repeated wording.",
+        }
+        with patch("services.optimizer.chat_json", return_value=model_result) as mocked:
+            result = ai_writing_assist(
+                "shorten",
+                "Experienced developer who builds accessible web products using Python and React.",
+                section_type="summary",
+            )
+
+        self.assertEqual(result["suggested_text"], model_result["suggested_text"])
+        self.assertEqual(mocked.call_args.kwargs["max_tokens"], 2000)
+        self.assertEqual(mocked.call_args.kwargs["temperature"], 0.0)
+
+    def test_shorten_retries_when_model_returns_invalid_json(self):
+        model_result = {
+            "suggested_text": "Builds accessible web products using Python and React.",
+            "alternatives": [],
+            "notes": "Removed repetition.",
+        }
+        parse_error = AIServiceError("Could not parse", code="AI_PARSE_ERROR", status=502)
+        with patch("services.optimizer.chat_json", side_effect=[parse_error, model_result]) as mocked:
+            result = ai_writing_assist(
+                "shorten",
+                "Experienced developer who builds accessible web products using Python and React.",
+            )
+
+        self.assertEqual(result["suggested_text"], model_result["suggested_text"])
+        self.assertEqual(mocked.call_count, 2)
+
+    def test_other_actions_do_not_retry_provider_errors(self):
+        provider_error = AIServiceError("Provider unavailable", code="AI_PROVIDER_ERROR", status=502)
+        with patch("services.optimizer.chat_json", side_effect=provider_error) as mocked:
+            with self.assertRaises(AIServiceError):
+                ai_writing_assist("rewrite", "Builds web applications.")
+        self.assertEqual(mocked.call_count, 1)
 
 
 if __name__ == "__main__":
