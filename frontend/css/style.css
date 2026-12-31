@@ -1836,16 +1836,9 @@ body.reduced-motion *, body.reduced-motion *::before, body.reduced-motion *::aft
   transition-duration: 0.01ms !important;
 }
 
-/* Print-Friendly Output — isolate the resume from the application shell. */
-@page {
-  size: A4 portrait;
-  margin: 0;
-}
-
+/* Print-Friendly Output — resume is printed from an isolated document. */
 @media print {
   html, body {
-    width: 210mm !important;
-    min-width: 0 !important;
     margin: 0 !important;
     padding: 0 !important;
     background: #fff !important;
@@ -1853,45 +1846,6 @@ body.reduced-motion *, body.reduced-motion *::before, body.reduced-motion *::aft
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
-
-  body * { visibility: hidden !important; }
-
-  #builder-paper-host,
-  #builder-paper-host * { visibility: visible !important; }
-
-  #builder-paper-host {
-    position: absolute !important;
-    inset: 0 auto auto 0 !important;
-    display: block !important;
-    width: 210mm !important;
-    height: auto !important;
-    max-width: none !important;
-    overflow: visible !important;
-    transform: none !important;
-    transform-origin: top left !important;
-    margin: 0 !important;
-    padding: 0 !important;
-  }
-
-  #builder-paper-host .paper-sheet {
-    box-sizing: border-box !important;
-    width: 210mm !important;
-    min-height: 297mm !important;
-    height: auto !important;
-    margin: 0 !important;
-    border: 0 !important;
-    border-radius: 0 !important;
-    box-shadow: none !important;
-    overflow: visible !important;
-    break-after: auto !important;
-    page-break-after: auto !important;
-  }
-
-  #builder-preview-viewport,
-  .builder-preview-pane,
-  .builder-split,
-  #builder-editor-pane,
-  .builder-toolbar { overflow: visible !important; }
 }
 
 /* ==========================================================================
