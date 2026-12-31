@@ -953,37 +953,92 @@ export class ResumeBuilderController {
     r.querySelector('#builder-undo')?.addEventListener('click', () => this.undo());
     r.querySelector('#builder-redo')?.addEventListener('click', () => this.redo());
     r.querySelector('#builder-versions')?.addEventListener('click', () => this.openVersionHistoryModal());
-    r.querySelector('#builder-print')?.addEventListener('click', async () => {
+    r.querySelector('#builder-print')?.addEventListener('click', () => {
       if (!hasMeaningfulResumeContent(this.data)) {
         showToast('Add some resume details before exporting a PDF.', 'error');
         return;
       }
 
-      // Flush pending edits before opening the browser print dialog.
-      if (this.autosaveTimer) {
-        clearTimeout(this.autosaveTimer);
-        this.autosaveTimer = null;
-      }
-      await this.persistNow();
-
-      const host = r.querySelector('#builder-paper-host');
-      const sheet = host?.querySelector('.paper-sheet');
-      if (!host || !sheet) {
+      const sourceSheet = r.querySelector('#builder-paper-host .paper-sheet');
+      if (!sourceSheet) {
         showToast('The resume preview is not ready. Please try again.', 'error');
         return;
       }
 
-      const viewport = r.querySelector('#builder-preview-viewport');
-      if (viewport) viewport.scrollTop = 0;
-      window.scrollTo(0, 0);
+      // Print a standalone copy in an isolated iframe. This avoids the
+      // builder's transformed, scrollable split-pane affecting pagination.
+      const printFrame = document.createElement('iframe');
+      printFrame.setAttribute('title', 'Resume PDF export');
+      printFrame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;';
+      document.body.appendChild(printFrame);
 
-      const restorePrintState = () => {
-        document.documentElement.classList.remove('resume-print-mode');
-        window.removeEventListener('afterprint', restorePrintState);
+      const printDoc = printFrame.contentDocument;
+      if (!printDoc) {
+        printFrame.remove();
+        showToast('Could not prepare the PDF. Please try again.', 'error');
+        return;
+      }
+
+      const styleAssets = [...document.querySelectorAll('link[rel="stylesheet"], style')]
+        .map((node) => node.outerHTML)
+        .join('\n');
+
+      printDoc.open();
+      printDoc.write(`<!doctype html>
+        <html>
+          <head>
+            <meta charset="utf-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1">
+            ${styleAssets}
+            <style>
+              @page { size: A4 portrait; margin: 0; }
+              html, body {
+                margin: 0 !important;
+                padding: 0 !important;
+                width: 210mm !important;
+                min-width: 0 !important;
+                background: #fff !important;
+                overflow: visible !important;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+              }
+              body { display: block !important; }
+              .paper-sheet {
+                display: block !important;
+                visibility: visible !important;
+                box-sizing: border-box !important;
+                width: 210mm !important;
+                min-height: 297mm !important;
+                height: auto !important;
+                margin: 0 !important;
+                border: 0 !important;
+                border-radius: 0 !important;
+                box-shadow: none !important;
+                overflow: visible !important;
+                transform: none !important;
+                break-after: auto !important;
+                page-break-after: auto !important;
+              }
+              * { visibility: visible !important; }
+            </style>
+          </head>
+          <body>${sourceSheet.outerHTML}</body>
+        </html>`);
+      printDoc.close();
+
+      const cleanup = () => {
+        window.removeEventListener('afterprint', cleanup);
+        setTimeout(() => printFrame.remove(), 1000);
       };
-      document.documentElement.classList.add('resume-print-mode');
-      window.addEventListener('afterprint', restorePrintState, { once: true });
-      window.requestAnimationFrame(() => window.print());
+      window.addEventListener('afterprint', cleanup, { once: true });
+
+      printFrame.onload = () => {
+        const fontsReady = printFrame.contentDocument.fonts?.ready || Promise.resolve();
+        fontsReady.then(() => {
+          printFrame.contentWindow.focus();
+          printFrame.contentWindow.print();
+        });
+      };
     });
 
     r.querySelector('#builder-duplicate')?.addEventListener('click', async () => {
