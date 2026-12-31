@@ -16,6 +16,7 @@ from app import app, _owned_resume  # noqa: E402
 from rate_limiter import SlidingWindowLimiter, rate_limit  # noqa: E402
 from services.parser import PDFValidationError, extract_pdf_text  # noqa: E402
 from flask import g  # noqa: E402
+from auth import _auth_response  # noqa: E402
 
 
 class _FakeConnection:
@@ -55,6 +56,16 @@ class SecurityRegressionTests(unittest.TestCase):
                 response = self.client.get(path)
                 self.assertEqual(response.status_code, 200)
                 self.assertIn(b"workspace-shell", response.data)
+
+    def test_session_cookie_is_http_only_secure_and_same_site(self):
+        with app.test_request_context("/", base_url="https://re-zoom-ai.vercel.app"):
+            with patch.dict(os.environ, {"VERCEL": "1"}):
+                response = _auth_response({"id": "user-1"}, "test-session-token")
+        cookie = response.headers.get("Set-Cookie", "")
+        self.assertIn("HttpOnly", cookie)
+        self.assertIn("Secure", cookie)
+        self.assertIn("SameSite=Lax", cookie)
+        self.assertIn("Path=/", cookie)
 
     def test_security_headers_are_present(self):
         response = self.client.get("/signin")
