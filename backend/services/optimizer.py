@@ -137,16 +137,52 @@ RESUME JSON:
         max_tokens=2800,
     )
 
+    raw_summary = raw.get("summary_suggestion") if isinstance(raw, dict) else {}
+    raw_summary = raw_summary if isinstance(raw_summary, dict) else {}
+    summary_suggestion = {
+        # Keep the original anchored to the user's actual content, not model output.
+        "original": str(resume_data.get("summary") or ""),
+        "suggested": str(raw_summary.get("suggested") or "").strip()[:6000],
+        "reason": str(raw_summary.get("reason") or "").strip()[:1000],
+    }
+
+    # A suggestion is only actionable when its quoted original text is an exact
+    # substring of the referenced experience description. Never turn a mismatch
+    # into an appended claim or silently target a different role.
+    experience = resume_data.get("experience") if isinstance(resume_data.get("experience"), list) else []
+    safe_bullets = []
+    for item in raw.get("bullet_suggestions", []) if isinstance(raw, dict) else []:
+        if not isinstance(item, dict):
+            continue
+        index = item.get("experience_index")
+        if isinstance(index, bool) or not isinstance(index, int) or not (0 <= index < len(experience)):
+            continue
+        entry = experience[index]
+        if not isinstance(entry, dict):
+            continue
+        original = item.get("original")
+        suggested = item.get("suggested")
+        description = entry.get("description") or ""
+        if not all(isinstance(value, str) for value in (original, suggested, description)):
+            continue
+        if not original.strip() or not suggested.strip() or original not in description:
+            continue
+        safe_bullets.append({
+            "id": str(item.get("id") or f"b{len(safe_bullets) + 1}")[:40],
+            "experience_index": index,
+            "company": str(entry.get("company") or entry.get("role") or f"Experience {index + 1}")[:160],
+            "category": str(item.get("category") or "clarity")[:40],
+            "original": original,
+            "suggested": suggested.strip()[:3000],
+            "reason": str(item.get("reason") or "").strip()[:1000],
+        })
+
     return {
-        "summary_suggestion": raw.get("summary_suggestion") or {
-            "original": resume_data.get("summary", ""),
-            "suggested": "",
-            "reason": "",
-        },
-        "bullet_suggestions": raw.get("bullet_suggestions") or [],
-        "vague_statements": raw.get("vague_statements") or [],
-        "reordered_tech_skills": raw.get("reordered_tech_skills") or resume_data.get("tech_skills", []),
-        "action_verb_upgrades": raw.get("action_verb_upgrades") or [],
+        "summary_suggestion": summary_suggestion,
+        "bullet_suggestions": safe_bullets,
+        "vague_statements": raw.get("vague_statements", []) if isinstance(raw, dict) and isinstance(raw.get("vague_statements"), list) else [],
+        "reordered_tech_skills": resume_data.get("tech_skills", []),
+        "action_verb_upgrades": raw.get("action_verb_upgrades", []) if isinstance(raw, dict) and isinstance(raw.get("action_verb_upgrades"), list) else [],
     }
 
 
