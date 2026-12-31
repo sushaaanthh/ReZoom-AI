@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RESUME_TEMPLATES, renderResumeHTML } from '../js/templates.js';
+import { ResumeBuilderController } from '../js/builder.js';
 
 const sampleResume = {
   name: 'Jordan Example',
@@ -46,4 +47,26 @@ test('resume text is HTML-escaped in template output', () => {
   const html = renderResumeHTML(unsafe, 'classic');
   assert.ok(!html.includes('<img src=x'));
   assert.ok(html.includes('&lt;img'));
+});
+
+test('resume preview scales to narrow mobile viewports without changing paper width', () => {
+  const previousWindow = globalThis.window;
+  globalThis.window = { innerWidth: 390 };
+  try {
+    const controller = new ResumeBuilderController({ querySelector: () => null }, {});
+    controller.zoom = 0.78;
+    const host = { style: {} };
+    const viewport = { clientWidth: 360 };
+    const sheet = { scrollHeight: 1123 };
+
+    controller.applyPreviewScale(viewport, host, sheet);
+
+    assert.equal(host.style.width, '794px');
+    assert.match(host.style.transform, /^scale\(0\./);
+    assert.equal(host.style.transformOrigin, 'top left');
+    assert.ok(Number.parseFloat(host.style.marginBottom) < 0);
+  } finally {
+    if (previousWindow === undefined) delete globalThis.window;
+    else globalThis.window = previousWindow;
+  }
 });
