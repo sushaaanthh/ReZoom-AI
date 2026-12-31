@@ -153,7 +153,94 @@ def _extract_jd_requirements(job_desc: str, job_title: str = "") -> dict:
     }
 
 
-def _experience_score(estimated: float, required: int) -> tuple[float, str | None]:
+_MONTH_LOOKUP = {
+    "jan": 1, "january": 1, "feb": 2, "february": 2, "mar": 3, "march": 3,
+    "apr": 4, "april": 4, "may": 5, "jun": 6, "june": 6, "jul": 7,
+    "july": 7, "aug": 8, "august": 8, "sep": 9, "sept": 9, "september": 9,
+    "oct": 10, "october": 10, "nov": 11, "november": 11, "dec": 12, "december": 12,
+}
+
+
+def _parse_resume_month(value: str, *, is_end: bool = False) -> int | None:
+    """Parse common resume date formats into a sortable month index."""
+    import re
+    from datetime import datetime, timezone
+
+    raw = str(value or "").strip().lower().replace(".", "")
+    if not raw:
+        return None
+    if raw in {"present", "current", "now", "ongoing"}:
+        now = datetime.now(timezone.utc)
+        return now.year * 12 + now.month - 1
+
+    month_year = re.fullmatch(r"([a-z]+)\s+(\d{4})", raw)
+    if month_year and month_year.group(1) in _MONTH_LOOKUP:
+        return int(month_year.group(2)) * 12 + _MONTH_LOOKUP[month_year.group(1)] - 1
+
+    year_month = re.fullmatch(r"(\d{4})[-/](\d{1,2})", raw)
+    if year_month:
+        month = int(year_month.group(2))
+        if 1 <= month <= 12:
+            return int(year_month.group(1)) * 12 + month - 1
+
+    month_year_numeric = re.fullmatch(r"(\d{1,2})[-/](\d{4})", raw)
+    if month_year_numeric:
+        month = int(month_year_numeric.group(1))
+        if 1 <= month <= 12:
+            return int(month_year_numeric.group(2)) * 12 + month - 1
+
+    year_only = re.fullmatch(r"\d{4}", raw)
+    if year_only:
+        year = int(raw)
+        return year * 12 + (11 if is_end else 0)
+    return None
+
+
+def _estimate_experience_years(experience: list) -> float | None:
+    """Estimate non-overlapping experience duration only from explicit dates."""
+    intervals = []
+    for entry in experience or []:
+        if not isinstance(entry, dict):
+            continue
+        start = _parse_resume_month(entry.get("start"))
+        end = _parse_resume_month(entry.get("end"), is_end=True)
+        if start is None or end is None or end < start:
+            continue
+        intervals.append((start, end))
+
+    if not intervals:
+        return None
+
+    intervals.sort()
+    merged = []
+    for start, end in intervals:
+        if merged and start <= merged[-1][1] + 1:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], end))
+        else:
+            merged.append((start, end))
+
+    total_months = sum(end - start + 1 for start, end in merged)
+    return round(total_months / 12.0, 1)
+
+
+def _experience_score(estimated: float | None, required: int) -> tuple[float, str | None]:
+    if required <= 0:
+        return 20.0, None
+    if estimated is None:
+        return 10.0, "EXPERIENCE: Duration could not be estimated because role dates are missing or unrecognized. Add start and end dates for a more reliable comparison."
+    ratio = estimated / required
+    if ratio >= 1.00:
+        return 20.0, None
+    if ratio >= 0.75:
+        return 16.0, f"EXPERIENCE: JD prefers ~{required} yr(s); resume shows ~{estimated:.1f} yr(s) (minor gap)."
+    if ratio >= 0.50:
+        return 11.0, f"EXPERIENCE DEFICIT: JD requires ~{required} yr(s); resume shows ~{estimated:.1f} yr(s)."
+    if ratio >= 0.25:
+        return 6.0, f"EXPERIENCE DEFICIT: JD requires ~{required} yr(s); resume shows ~{estimated:.1f} yr(s) — significant gap."
+    return 2.0, f"SEVERE EXPERIENCE GAP: JD requires ~{required} yr(s); resume shows ~{estimated:.1f} yr(s)."
+
+
+
     if required <= 0:
         return 20.0, None
     ratio = estimated / required
