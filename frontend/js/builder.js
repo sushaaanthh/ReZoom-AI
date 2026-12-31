@@ -965,11 +965,26 @@ export class ResumeBuilderController {
         return;
       }
 
-      // Print a standalone copy in an isolated iframe. This avoids the
-      // builder's transformed, scrollable split-pane affecting pagination.
+      // Copy the selected template's real styles into a standalone document.
+      // Resolve stylesheet URLs against the app URL: outerHTML preserves
+      // relative href values, which break inside an about:blank iframe.
+      const styleAssets = [...document.querySelectorAll('link[rel="stylesheet"], style')]
+        .map((node) => {
+          if (node.tagName === 'LINK') {
+            const link = document.createElement('link');
+            link.rel = 'stylesheet';
+            link.href = node.href;
+            if (node.media) link.media = node.media;
+            if (node.crossOrigin) link.crossOrigin = node.crossOrigin;
+            return link.outerHTML;
+          }
+          return node.outerHTML;
+        })
+        .join('\n');
+
       const printFrame = document.createElement('iframe');
       printFrame.setAttribute('title', 'Resume PDF export');
-      printFrame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;';
+      printFrame.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;border:0;opacity:0;pointer-events:none;';
       document.body.appendChild(printFrame);
 
       const printDoc = printFrame.contentDocument;
@@ -979,16 +994,13 @@ export class ResumeBuilderController {
         return;
       }
 
-      const styleAssets = [...document.querySelectorAll('link[rel="stylesheet"], style')]
-        .map((node) => node.outerHTML)
-        .join('\n');
-
       printDoc.open();
       printDoc.write(`<!doctype html>
         <html>
           <head>
             <meta charset="utf-8">
             <meta name="viewport" content="width=device-width, initial-scale=1">
+            <base href="${document.baseURI}">
             ${styleAssets}
             <style>
               @page { size: A4 portrait; margin: 0; }
@@ -1004,8 +1016,6 @@ export class ResumeBuilderController {
               }
               body { display: block !important; }
               .paper-sheet {
-                display: block !important;
-                visibility: visible !important;
                 box-sizing: border-box !important;
                 width: 210mm !important;
                 min-height: 297mm !important;
@@ -1019,12 +1029,21 @@ export class ResumeBuilderController {
                 break-after: auto !important;
                 page-break-after: auto !important;
               }
-              * { visibility: visible !important; }
             </style>
           </head>
           <body>${sourceSheet.outerHTML}</body>
         </html>`);
       printDoc.close();
+
+      const waitForStylesheets = () => Promise.all(
+        [...printDoc.querySelectorAll('link[rel="stylesheet"]')].map((link) => {
+          if (link.sheet) return Promise.resolve();
+          return new Promise((resolve) => {
+            link.addEventListener('load', resolve, { once: true });
+            link.addEventListener('error', resolve, { once: true });
+          });
+        })
+      );
 
       const cleanup = () => {
         window.removeEventListener('afterprint', cleanup);
@@ -1032,13 +1051,15 @@ export class ResumeBuilderController {
       };
       window.addEventListener('afterprint', cleanup, { once: true });
 
-      printFrame.onload = () => {
-        const fontsReady = printFrame.contentDocument.fonts?.ready || Promise.resolve();
-        fontsReady.then(() => {
+      Promise.all([waitForStylesheets(), printDoc.fonts?.ready || Promise.resolve()])
+        .then(() => {
           printFrame.contentWindow.focus();
           printFrame.contentWindow.print();
+        })
+        .catch(() => {
+          printFrame.remove();
+          showToast('Could not load the resume design for printing.', 'error');
         });
-      };
     });
 
     r.querySelector('#builder-duplicate')?.addEventListener('click', async () => {
