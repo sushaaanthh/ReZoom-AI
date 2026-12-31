@@ -585,16 +585,7 @@ def calculate_match(resume_data, job_desc: str, filename: str = "resume", job_ti
         score += kw_score + skill_score
 
     experience_list = resume.get("experience") or []
-    estimated_years = 0.0
-    for entry in experience_list:
-        if isinstance(entry, dict):
-            title_str = f"{entry.get('company', '')} {entry.get('role', '')}".lower()
-            if any(w in title_str for w in ("intern", "trainee", "volunteer", "project")):
-                estimated_years += 0.5
-            else:
-                estimated_years += 1.0
-        else:
-            estimated_years += 0.75
+    estimated_years = _estimate_experience_years(experience_list)
 
     exp_pts, exp_violation = _experience_score(estimated_years, req_years)
     score += exp_pts
@@ -626,7 +617,7 @@ def calculate_match(resume_data, job_desc: str, filename: str = "resume", job_ti
             raw_score -= missing_ratio * 18.0
 
     high_match = total_req > 0 and (total_matched / total_req) >= 0.85
-    enough_exp = (req_years <= 0) or (estimated_years >= req_years * 0.9)
+    enough_exp = (req_years <= 0) or (estimated_years is None) or (estimated_years >= req_years * 0.9)
     if raw_score > 85:
         if not high_match and not enough_exp:
             raw_score = 72 + (raw_score - 85) * 0.3
@@ -665,8 +656,12 @@ def calculate_match(resume_data, job_desc: str, filename: str = "resume", job_ti
     exp_rel_pct = round((exp_pts / 20.0) * 100)
     exp_summary = (
         f"Estimated ~{estimated_years:.1f} yr(s) vs ~{req_years} yr(s) requested."
-        if req_years > 0
-        else f"~{estimated_years:.1f} yr(s) across {len(experience_list)} role(s); no minimum tenure stated in JD."
+        if req_years > 0 and estimated_years is not None
+        else (
+            "Experience duration could not be estimated from the dates provided."
+            if estimated_years is None
+            else f"~{estimated_years:.1f} yr(s) across documented roles; no minimum tenure stated in JD."
+        )
     )
 
     resolved_title = clean_title or jd["role_focus"] or filename
