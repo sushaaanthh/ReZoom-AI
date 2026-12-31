@@ -32,3 +32,5 @@ jobs:
         run: npm ci --prefix frontend
       - name: Build frontend
         run: npm run build --prefix frontend
+      - name: Run frontend regression tests
+        run: npm test --prefix frontend
