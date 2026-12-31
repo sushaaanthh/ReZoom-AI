@@ -55,6 +55,30 @@ function deepClone(obj) {
   return JSON.parse(JSON.stringify(obj));
 }
 
+function hasMeaningfulResumeContent(data) {
+  const filled = (value) => typeof value === 'string' && value.trim().length > 0;
+  const hasEntry = (items, fields) =>
+    Array.isArray(items) && items.some((item) => fields.some((field) => filled(item?.[field])));
+
+  if (['name', 'headline', 'email', 'phone', 'location', 'linkedin', 'website', 'summary'].some((key) => filled(data?.[key]))) {
+    return true;
+  }
+
+  if (hasEntry(data?.experience, ['company', 'role', 'location', 'start', 'end', 'description'])) return true;
+  if (hasEntry(data?.education, ['university', 'degree', 'city', 'country', 'grades', 'start', 'end'])) return true;
+  if (hasEntry(data?.projects, ['name', 'tech', 'link', 'description'])) return true;
+  if (hasEntry(data?.tech_skills, ['skills'])) return true;
+  if (Array.isArray(data?.soft_skills) && data.soft_skills.some(filled)) return true;
+  if (hasEntry(data?.certifications, ['name', 'issuer', 'date', 'credential_id'])) return true;
+  if (hasEntry(data?.achievements, ['title', 'description', 'date'])) return true;
+  if (hasEntry(data?.languages, ['name', 'proficiency'])) return true;
+  if (Array.isArray(data?.custom_sections) && data.custom_sections.some((section) =>
+    filled(section?.title) || hasEntry(section?.items, ['title', 'subtitle', 'date', 'description'])
+  )) return true;
+
+  return false;
+}
+
 function triggerBlobDownload(url, filename) {
   const a = document.createElement('a');
   a.href = url;
@@ -929,7 +953,13 @@ export class ResumeBuilderController {
     r.querySelector('#builder-undo')?.addEventListener('click', () => this.undo());
     r.querySelector('#builder-redo')?.addEventListener('click', () => this.redo());
     r.querySelector('#builder-versions')?.addEventListener('click', () => this.openVersionHistoryModal());
-    r.querySelector('#builder-print')?.addEventListener('click', () => window.print());
+    r.querySelector('#builder-print')?.addEventListener('click', () => {
+      if (!hasMeaningfulResumeContent(this.data)) {
+        showToast('Add some resume details before exporting a PDF.', 'error');
+        return;
+      }
+      window.print();
+    });
 
     r.querySelector('#builder-duplicate')?.addEventListener('click', async () => {
       if (!this.activeResume) return;
