@@ -1836,32 +1836,63 @@ body.reduced-motion *, body.reduced-motion *::before, body.reduced-motion *::aft
   transition-duration: 0.01ms !important;
 }
 
-/* Print-Friendly Output */
+/* Print-Friendly Output — isolate the resume from the application shell. */
+@page {
+  size: A4 portrait;
+  margin: 0;
+}
+
 @media print {
-  body * {
-    visibility: hidden !important;
+  html, body {
+    width: 210mm !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+    overflow: visible !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
-  .printable-resume-root, .printable-resume-root * {
-    visibility: visible !important;
-  }
-  .printable-resume-root {
+
+  body * { visibility: hidden !important; }
+
+  #builder-paper-host,
+  #builder-paper-host * { visibility: visible !important; }
+
+  #builder-paper-host {
     position: absolute !important;
-    left: 0 !important;
-    top: 0 !important;
-    width: 100% !important;
+    inset: 0 auto auto 0 !important;
+    display: block !important;
+    width: 210mm !important;
+    height: auto !important;
+    max-width: none !important;
+    overflow: visible !important;
     transform: none !important;
+    transform-origin: top left !important;
     margin: 0 !important;
     padding: 0 !important;
   }
-  .paper-sheet {
-    box-shadow: none !important;
-    border: none !important;
-    margin: 0 !important;
-    page-break-after: auto;
-    break-after: auto;
-  }
-}
 
+  #builder-paper-host .paper-sheet {
+    box-sizing: border-box !important;
+    width: 210mm !important;
+    min-height: 297mm !important;
+    height: auto !important;
+    margin: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    overflow: visible !important;
+    break-after: auto !important;
+    page-break-after: auto !important;
+  }
+
+  #builder-preview-viewport,
+  .builder-preview-pane,
+  .builder-split,
+  #builder-editor-pane,
+  .builder-toolbar { overflow: visible !important; }
+}
 
 /* ==========================================================================
    MOBILE EXPERIENCE REFINEMENT — purpose-built layouts, not a squeezed desktop
