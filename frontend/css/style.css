@@ -1857,7 +1857,8 @@ body.reduced-motion *, body.reduced-motion *::before, body.reduced-motion *::aft
     box-shadow: none !important;
     border: none !important;
     margin: 0 !important;
-    page-break-after: always;
+    page-break-after: auto;
+    break-after: auto;
   }
 }
 
