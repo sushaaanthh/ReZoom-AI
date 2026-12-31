@@ -953,12 +953,37 @@ export class ResumeBuilderController {
     r.querySelector('#builder-undo')?.addEventListener('click', () => this.undo());
     r.querySelector('#builder-redo')?.addEventListener('click', () => this.redo());
     r.querySelector('#builder-versions')?.addEventListener('click', () => this.openVersionHistoryModal());
-    r.querySelector('#builder-print')?.addEventListener('click', () => {
+    r.querySelector('#builder-print')?.addEventListener('click', async () => {
       if (!hasMeaningfulResumeContent(this.data)) {
         showToast('Add some resume details before exporting a PDF.', 'error');
         return;
       }
-      window.print();
+
+      // Flush pending edits before opening the browser print dialog.
+      if (this.autosaveTimer) {
+        clearTimeout(this.autosaveTimer);
+        this.autosaveTimer = null;
+      }
+      await this.persistNow();
+
+      const host = r.querySelector('#builder-paper-host');
+      const sheet = host?.querySelector('.paper-sheet');
+      if (!host || !sheet) {
+        showToast('The resume preview is not ready. Please try again.', 'error');
+        return;
+      }
+
+      const viewport = r.querySelector('#builder-preview-viewport');
+      if (viewport) viewport.scrollTop = 0;
+      window.scrollTo(0, 0);
+
+      const restorePrintState = () => {
+        document.documentElement.classList.remove('resume-print-mode');
+        window.removeEventListener('afterprint', restorePrintState);
+      };
+      document.documentElement.classList.add('resume-print-mode');
+      window.addEventListener('afterprint', restorePrintState, { once: true });
+      window.requestAnimationFrame(() => window.print());
     });
 
     r.querySelector('#builder-duplicate')?.addEventListener('click', async () => {
