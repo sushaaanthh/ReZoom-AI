@@ -6,7 +6,7 @@ Uses centralized Groq configuration and strictly prevents fabricating facts.
 import json
 import logging
 
-from services.ai_client import chat_json
+from services.ai_client import AIServiceError, chat_json
 
 logger = logging.getLogger("rezoom.optimizer")
 
@@ -222,16 +222,69 @@ Rules:
   "notes": "<one-sentence explanation of what changed>"
 }}
 """
-    raw = chat_json(
-        system_prompt="You are a careful resume writing assistant. Output ONLY valid JSON. Never fabricate facts.",
-        user_prompt=prompt,
-        temperature=0.1 if action == "shorten" else 0.2,
-        max_tokens=1400,
+    system_prompt = (
+        "You are a careful resume writing assistant. Output one valid JSON object only. "
+        "The suggested_text value must be a non-empty string. Never fabricate facts."
     )
+    try:
+        raw = chat_json(
+            system_prompt=system_prompt,
+            user_prompt=prompt,
+            temperature=0.0 if action == "shorten" else 0.2,
+            # Shortening long summaries can still require a complete JSON response.
+            max_tokens=2000 if action == "shorten" else 1400,
+        )
+    except AIServiceError as exc:
+        # Some model responses for compression are cut off or returned as invalid
+        # JSON. Retry only those response-format failures with a simpler instruction;
+        # do not retry authentication, quota, timeout, or provider outages.
+        if action != "shorten" or exc.code not in {"AI_PARSE_ERROR", "AI_EMPTY_RESPONSE"}:
+            raise
+        retry_prompt = f"""
+Shorten the resume text below. Return a concise version, ideally 30-40% shorter.
+Keep the original facts and important skills. Do not add information.
+Return exactly this JSON shape, with a non-empty suggested_text string:
+{{"suggested_text":"...","alternatives":[],"notes":"..." }}
+
+Section: {section_type}
+Text:
+{clean_text}
+"""
+        raw = chat_json(
+            system_prompt=system_prompt,
+            user_prompt=retry_prompt,
+            temperature=0.0,
+            max_tokens=2000,
+        )
+
+    suggested_text = raw.get("suggested_text")
+    if not isinstance(suggested_text, str) or not suggested_text.strip():
+        if action == "shorten":
+            retry_prompt = (
+                "Return a concise, shorter rewrite of the following resume text as JSON only. "
+                "Use keys suggested_text, alternatives, notes. suggested_text must be non-empty. "
+                "Do not invent facts.\n\n" + clean_text
+            )
+            retry = chat_json(
+                system_prompt=system_prompt,
+                user_prompt=retry_prompt,
+                temperature=0.0,
+                max_tokens=2000,
+            )
+            suggested_text = retry.get("suggested_text")
+            raw = retry
+        if not isinstance(suggested_text, str) or not suggested_text.strip():
+            raise AIServiceError(
+                "The AI assistant couldn't produce a shortened version. Please try again.",
+                code="AI_EMPTY_RESPONSE",
+                status=502,
+            )
+
+    alternatives = raw.get("alternatives")
     return {
         "action": action,
         "original_text": clean_text,
-        "suggested_text": (raw.get("suggested_text") or "").strip(),
-        "alternatives": raw.get("alternatives") or [],
-        "notes": (raw.get("notes") or "").strip(),
+        "suggested_text": suggested_text.strip(),
+        "alternatives": alternatives if isinstance(alternatives, list) else [],
+        "notes": str(raw.get("notes") or "").strip(),
     }
