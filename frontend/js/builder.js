@@ -107,6 +107,7 @@ export class ResumeBuilderController {
     this.autosaveTimer = null;
     this.saveState = 'Saved';
     this.mobileMode = 'edit';
+    this.previewResizeObserver = null;
   }
 
   async loadResume(resumeObj) {
@@ -498,6 +499,20 @@ export class ResumeBuilderController {
 
     this.bindEvents();
     this.updateLivePreviewOnly();
+
+    // Recalculate the scaled paper whenever the preview pane changes size
+    // (phone rotation, responsive breakpoint changes, or desktop resizing).
+    this.previewResizeObserver?.disconnect();
+    this.previewResizeObserver = null;
+    const previewViewport = this.rootEl.querySelector('#builder-preview-viewport');
+    if (previewViewport && typeof ResizeObserver !== 'undefined') {
+      this.previewResizeObserver = new ResizeObserver(() => {
+        const host = this.rootEl.querySelector('#builder-paper-host');
+        const sheet = host?.querySelector('.paper-sheet');
+        this.applyPreviewScale(previewViewport, host, sheet);
+      });
+      this.previewResizeObserver.observe(previewViewport);
+    }
   }
 
   renderPersonalSection(d) {
