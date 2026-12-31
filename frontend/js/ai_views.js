@@ -208,21 +208,22 @@ export function renderOptimizerView(root, { resumes, activeResumeId, onResumeUpd
         appliedCount++;
       }
 
+      let skippedSuggestions = 0;
       (s.bullet_suggestions || []).forEach((b, idx) => {
         if (decisions.get(`bullet:${idx}`) !== 'accepted') return;
         const exp = updated.experience?.[b.experience_index];
-        if (exp) {
-          if (b.original && exp.description?.includes(b.original)) {
-            exp.description = exp.description.replace(b.original, b.suggested);
-          } else {
-            exp.description = exp.description ? `${exp.description}\n${b.suggested}` : b.suggested;
-          }
-          appliedCount++;
+        const original = typeof b.original === 'string' ? b.original : '';
+        const suggested = typeof b.suggested === 'string' ? b.suggested.trim() : '';
+        if (!exp || !original || !suggested || typeof exp.description !== 'string' || !exp.description.includes(original)) {
+          skippedSuggestions++;
+          return;
         }
+        exp.description = exp.description.replace(original, suggested);
+        appliedCount++;
       });
 
       if (!appliedCount) {
-        showToast('Accept at least one suggestion before applying.', 'error');
+        showToast('No accepted suggestions matched the current resume text. Generate fresh suggestions and review them again.', 'error');
         return;
       }
 
@@ -233,7 +234,7 @@ export function renderOptimizerView(root, { resumes, activeResumeId, onResumeUpd
             create_snapshot: true,
             snapshot_label: `AI Optimization (${appliedCount} edits)`,
           });
-          showToast(`Applied ${appliedCount} accepted suggestion(s) and saved a version snapshot.`);
+          showToast(`Applied ${appliedCount} accepted suggestion(s) and saved a version snapshot.${skippedSuggestions ? ` ${skippedSuggestions} stale suggestion(s) were skipped.` : ''}`);
           onResumeUpdated?.(latestSource.resumeId);
         } else {
           const created = await api.createResume({
